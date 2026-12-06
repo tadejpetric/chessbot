@@ -1083,6 +1083,31 @@ def rook_attacks_queen_and_keeps_adjacent_rook(context):
                 )
 
 
+def rook_backs_attacked_pawn_on_contested_file(context):
+    board = context.board
+    color = board.turn
+    home = chess.BB_RANK_1 if color else chess.BB_RANK_8
+    rooks = board.pieces_mask(chess.ROOK, color) & home
+    other_rooks = board.pieces_mask(chess.ROOK, not color)
+    queens = board.pieces_mask(chess.QUEEN, not color)
+    pawns = board.pieces_mask(chess.PAWN, color) & CENTER
+    for pawn in chess.scan_forward(pawns):
+        file = chess.BB_FILES[chess.square_file(pawn)]
+        if not (other_rooks & file and board.attackers_mask(not color, pawn) & queens):
+            continue
+        for move in board.generate_legal_moves(from_mask=rooks, to_mask=home & file):
+            if board.is_capture(move):
+                continue
+            child = context.child(move)
+            if child.attacks_mask(move.to_square) & chess.BB_SQUARES[pawn]:
+                yield Explanation(
+                    move, "rook_backs_attacked_pawn_on_contested_file",
+                    ("The rook stays behind a pawn attacked by the queen on a file contested by an opposing rook.",),
+                    bindings=(("rook", move.to_square), ("pawn", pawn)),
+                    lines=((move,),),
+                )
+
+
 def king_side_rook_lines_up_behind_bishop(context):
     board = context.board
     color = board.turn

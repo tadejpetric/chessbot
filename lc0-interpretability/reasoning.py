@@ -1,9 +1,10 @@
-"""Score-free tactical chooser and compatibility API for the case studies."""
+"""Choose moves from tactical proofs or the fitted rule readout."""
 
 import argparse
 from dataclasses import asdict
 import json
 from functools import wraps
+from pathlib import Path
 
 import chess
 
@@ -37,8 +38,17 @@ def explain_move(board):
     return analyze(board).proof
 
 
-def choose_move(board):
-    """Return a proven move, or None when the rules cannot pick uniquely."""
+def _readout_prediction(analysis, readout):
+    from predictor import Features
+
+    return readout.predict((move.uci() for move in analysis.moves), Features.from_analysis(analysis))
+
+
+def choose_move(board, *, readout=None):
+    """Return the unique top move under the readout, or a tactical proof by default."""
+    if readout is not None:
+        best = _readout_prediction(analyze(board), readout).best_move
+        return chess.Move.from_uci(best) if best is not None else None
     proof = explain_move(board)
     return proof.move if proof else None
 
@@ -51,19 +61,28 @@ def main():
     source.add_argument("--fen")
     source.add_argument("--moves", nargs="+", help="UCI moves from the standard starting position")
     parser.add_argument("--model", help="Print all legal move priors, WDL and contributing rules as JSON")
+    parser.add_argument("--best-move", action="store_true", help="Print only the top UCI move from the fitted readout")
     args = parser.parse_args()
     board = chess.Board(args.fen) if args.fen else case_board()
     if args.moves:
         board = chess.Board()
         for uci in args.moves:
             board.push_uci(uci)
+    if args.best_move:
+        from predictor import load_readout
+
+        model = args.model or Path(__file__).with_name("results") / "queue-readout.json"
+        move = choose_move(board, readout=load_readout(model))
+        if move is None:
+            return 1
+        print(move.uci())
+        return 0
     if args.model:
-        from predictor import Features, load_readout
+        from predictor import load_readout
 
         analysis = analyze(board)
-        features = Features.from_analysis(analysis)
         readout = load_readout(args.model)
-        prediction = readout.predict([m.uci() for m in analysis.moves], features)
+        prediction = _readout_prediction(analysis, readout)
         print(json.dumps({
             **asdict(prediction), "best_move": prediction.best_move, "proof_status": analysis.status,
             "matches": [

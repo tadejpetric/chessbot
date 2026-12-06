@@ -63,6 +63,31 @@ def pawn_backed_bishop_check_with_mate_branch(context):
                 )
 
 
+def rook_checks_forcing_king_back(context):
+    board = context.board
+    color = board.turn
+    king = board.king(not color)
+    rooks = board.pieces_mask(chess.ROOK, color)
+    center_files = chess.BB_FILE_D | chess.BB_FILE_E
+    if king is None or not rooks or not chess.BB_SQUARES[king] & center_files:
+        return
+    rank = chess.square_rank(king)
+    for move in board.generate_legal_moves(from_mask=rooks, to_mask=center_files):
+        if move not in context.checking_moves or board.is_capture(move):
+            continue
+        child = context.child(move)
+        evasions = tuple(child.legal_moves)
+        if evasions and all(reply.from_square == king and not child.is_capture(reply)
+                            and (chess.square_rank(reply.to_square) - rank) * (1 if color else -1) > 0
+                            for reply in evasions):
+            yield Explanation(
+                move, "rook_checks_forcing_king_back",
+                ("The rook checks on a central file. Every legal reply moves the king back a rank.",),
+                bindings=(("rook", move.to_square), ("king", king)),
+                lines=tuple((move, reply) for reply in evasions),
+            )
+
+
 # Tested-by: test_reasoning.MechanicsTests.test_quiet_mate_threat_is_verified_against_all_defenses
 def quiet_mate_threats(context):
     board = context.board

@@ -269,6 +269,94 @@ def queen_trades_with_bishop_recapture(context):
             )
 
 
+def bishop_checks_unmasking_rook_capture_of_queen(board):
+    color = board.turn
+    rooks = board.pieces_mask(chess.ROOK, color)
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    queens = board.pieces(chess.QUEEN, not color)
+    for queen in queens:
+        file = chess.BB_FILES[chess.square_file(queen)]
+        for rook in chess.scan_forward(rooks & file):
+            screen = chess.between(rook, queen) & board.occupied
+            if screen.bit_count() != 1 or not screen & bishops:
+                continue
+            for check in board.generate_legal_moves(from_mask=screen):
+                if not board.gives_check(check):
+                    continue
+                child = play(board, check)
+                capture = chess.Move(rook, queen)
+                lines = []
+                for reply in child.legal_moves:
+                    if reply.from_square == queen or capture not in play(child, reply).legal_moves:
+                        break
+                    lines.append((check, reply, capture))
+                else:
+                    if lines:
+                        yield check, rook, queen, tuple(lines)
+
+
+def bishop_discovery_leaves_queen_en_prise(context):
+    for check, rook, queen, lines in bishop_checks_unmasking_rook_capture_of_queen(context.board):
+        yield Explanation(
+            check, "bishop_discovery_leaves_queen_en_prise",
+            ("The bishop checks while opening the rook's line to the opposing queen.",
+             "The rook can take that queen after every legal check evasion."),
+            bindings=(("bishop", check.to_square), ("rook", rook), ("opposing_queen", queen)),
+            lines=lines,
+        )
+
+
+def knight_check_invites_queen_onto_discovery_file(context):
+    board = context.board
+    color = board.turn
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
+    enemy_queens = board.pieces_mask(chess.QUEEN, not color)
+    for move in board.generate_legal_captures(from_mask=knights, to_mask=enemy_bishops):
+        if move not in context.checking_moves:
+            continue
+        square = chess.BB_SQUARES[move.to_square]
+        child = context.child(move)
+        for reply in child.generate_legal_captures(from_mask=enemy_queens, to_mask=square):
+            for check, rook, queen, lines in bishop_checks_unmasking_rook_capture_of_queen(play(child, reply)):
+                if queen == reply.to_square:
+                    yield Explanation(
+                        move, "knight_check_invites_queen_onto_discovery_file",
+                        ("If the queen takes the checking knight, a bishop check opens the rook's line to that queen.",),
+                        bindings=(("knight", move.to_square), ("bishop", check.from_square), ("rook", rook)),
+                        lines=tuple((move, reply, *line) for line in lines),
+                    )
+
+
+def rook_trades_for_queen(context):
+    board = context.board
+    rooks = board.pieces_mask(chess.ROOK, board.turn)
+    queens = board.pieces_mask(chess.QUEEN, not board.turn)
+    for move in board.generate_legal_captures(from_mask=rooks, to_mask=queens):
+        square = chess.BB_SQUARES[move.to_square]
+        replies = tuple(context.child(move).generate_legal_captures(to_mask=square))
+        if replies:
+            yield Explanation(
+                move, "rook_trades_for_queen",
+                ("The rook takes a queen even when the opponent can take the rook back.",),
+                bindings=(("queen_square", move.to_square),),
+                lines=tuple((move, reply) for reply in replies),
+            )
+
+
+def king_takes_undefended_rook(context):
+    board = context.board
+    king = board.pieces_mask(chess.KING, board.turn)
+    rooks = board.pieces_mask(chess.ROOK, not board.turn)
+    for move in board.generate_legal_captures(from_mask=king, to_mask=rooks):
+        yield Explanation(
+            move, "king_takes_undefended_rook",
+            ("The king can legally take the opposing rook.",),
+            bindings=(("rook_square", move.to_square),),
+            lines=((move,),),
+        )
+
+
 def bishop_takes_queen_without_leaving_bishop_hanging(context):
     board = context.board
     color = board.turn
@@ -658,6 +746,41 @@ def queen_switches_to_attack_shelter_and_guard_advanced_pawn(context):
                                   ("friendly_pawn", chess.lsb(support))),
                         lines=((move,),),
                     )
+
+
+def queen_pairs_with_rook_against_knight_and_guards_bishop(context):
+    board = context.board
+    color = board.turn
+    queens = board.pieces_mask(chess.QUEEN, color)
+    rooks = board.pieces_mask(chess.ROOK, color)
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    enemy_rooks = board.pieces_mask(chess.ROOK, not color)
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    if not all((rooks, bishops, enemy_rooks, enemy_knights)):
+        return
+    exposed = chess.SquareSet(bishop for bishop in chess.scan_forward(bishops)
+                              if board.attackers_mask(not color, bishop) & enemy_rooks)
+    if not exposed:
+        return
+    for move in board.generate_legal_moves(from_mask=queens):
+        if board.is_capture(move):
+            continue
+        square = move.to_square
+        file = chess.BB_FILES[chess.square_file(square)]
+        child = context.child(move)
+        guarded = child.attacks(square) & exposed
+        supporting = child.attackers_mask(color, square) & rooks & file
+        knights = child.attacks_mask(square) & enemy_knights & file
+        if not (guarded and supporting and knights):
+            continue
+        if not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[square])):
+            yield Explanation(
+                move, "queen_pairs_with_rook_against_knight_and_guards_bishop",
+                ("The queen attacks the knight along a file backed by a rook and keeps the threatened bishop covered.",),
+                bindings=(("queen", square), ("target_knight", chess.lsb(knights)),
+                          ("backing_rook", chess.lsb(supporting)), ("covered_bishop", min(guarded))),
+                lines=((move,),),
+            )
 
 
 def queen_backs_bishop_development_against_queen(context):

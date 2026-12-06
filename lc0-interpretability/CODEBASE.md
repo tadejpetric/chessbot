@@ -593,9 +593,43 @@ At ply 42, `Bc1` clears the e-file for an attack on e6 and leaves the d1 rook's 
 
 The eleven disagreements entered the 2,400-epoch queue fit. The three existing `...cxd4` matches stayed out of it. The readout agrees with LC0's top move on all 160 checked positions across the three games. The dataloader recorded checks for `master-00003:30` through `:43` on 2026-12-06.
 
+## Carlsen–Fant final rook tactics
+
+| Ply | LC0 and Python first choice | Rule evidence |
+|---|---|---|
+| 44 | Nxe6+ | If the queen recaptures, a bishop check opens the rook's line to it. |
+| 45 | ...Qxe6 | The queen takes the checking knight. The existing capture rule already selected it. |
+| 46 | Bh6+ | The bishop opens the e-file with check. The rook can capture the queen after every legal evasion. |
+| 47 | ...Kf7 | The king evades off the e-file and can take back if White takes the queen. |
+| 48 | Rxe6 | The rook takes the queen and can be exchanged for it. |
+| 49 | ...Kxe6 | The king takes the exposed rook. |
+| 50 | Bf4 | The bishop escapes the h-rook. If the g-rook takes it, either the queen or the g-pawn can recapture. |
+| 51 | ...Rd8 | The rook backs d5 against the queen on a file contested by White's rook. |
+| 52 | Re1+ | Every legal reply moves the king back to the seventh rank. |
+| 53 | ...Kf7 | The king evades the rook check and guards both e7 and f6. |
+| 54 | Qe3 | The queen attacks e7 under rook cover and keeps the f4 bishop defended against the g-rook. |
+
+At ply 44, moving the e1 rook away displaced `Nxe6+`. Its edited first-block e1 token also reversed the clean margin against `Bc1`, and the reciprocal restored the capture's lead. The line after `...Qxe6` is conditional. After `...Kf7` instead, LC0 prefers moving the knight back to f4. At ply 46, moving either the e6 queen or e1 rook off the file made `Bf4` first. The edited first-block e1 token reversed the `Bh6+` margin and the reciprocal recovered it.
+
+At ply 47, `...Rxh6` takes the bishop and leaves `Rxe6` with no recapture. Moving the e1 rook off the file made that bishop capture first. The first-block e1 swap also reversed the original ordering, and the reciprocal restored `...Kf7` over `...Rxh6`. At ply 48, moving the target queen to e7 displaced `Rxe6`. At ply 49, taking the exposed e6 rook recovers more material than the available bishop capture on h6.
+
+At ply 50, moving either opposing rook to g8 displaced `Bf4`, changing either the attack on h6 or the recapture opportunity on f4. At ply 51, `...Rd8` was narrowly ahead of `...Ne7`. Removing d5 displaced the rook move. Moving the queen from f3 to g2 kept its attack on d5 and put `...Ne7` first, an effect the rook rule leaves unmodeled. At ply 52, both `...Kf7` and `...Kd7` answer `Re1+`. At ply 53, removing f6 left those escapes nearly tied. The edited first-block f6 token shifted the clean margin toward `...Kd7`, and the reciprocal recovered the preference for `...Kf7`.
+
+At ply 54, `Qe3` and `Qe2` both press e7. `Qe3` also retains queen cover of f4. Moving the g4 rook away removed the threat to f4 and made `Qe2` first. The edited first-block g4 token reversed the original order, and the reciprocal restored it.
+
+The ten disagreements entered the queue fit. The dataloader recorded checks for `master-00003:44` through `:54` on 2026-12-06. These finish all 55 Carlsen–Fant positions, alongside all 70 Carlsen–Brameld positions and all 46 Edvardsen–Carlsen positions. The source PGN records a White win after `28.Qe3`.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
+
+Use LC0's top move as a guide. A Python choice that trails by only a few percentage points is generally close enough when its chess reasoning holds up. Use judgment about near-ties and focus new rules on clear tactical or strategic misses. Keep regression tests for important behavior and verifiable continuations.
+
+For just the next move, pass `--best-move` with a FEN or a sequence of UCI moves. It uses the bundled queue readout by default and prints just the chosen UCI move. When there is no unique top move, it prints nothing and exits with status 1. Python callers can use `choose_move(board, readout=load_readout("results/queue-readout.json"))` from `reasoning` and `predictor`, respectively.
+
+```sh
+python reasoning.py --best-move --moves e2e4
+```
 
 ```sh
 export OPENBLAS_NUM_THREADS=1
@@ -662,7 +696,10 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00003:30 --locator master-00003:32 --locator master-00003:33 \
   --locator master-00003:34 --locator master-00003:35 --locator master-00003:36 \
   --locator master-00003:38 --locator master-00003:40 --locator master-00003:41 \
-  --locator master-00003:42 --locator master-00003:43
+  --locator master-00003:42 --locator master-00003:43 --locator master-00003:44 \
+  --locator master-00003:46 --locator master-00003:47 --locator master-00003:48 \
+  --locator master-00003:49 --locator master-00003:50 --locator master-00003:51 \
+  --locator master-00003:52 --locator master-00003:53 --locator master-00003:54
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400
 ```
 

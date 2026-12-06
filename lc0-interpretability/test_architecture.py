@@ -724,6 +724,53 @@ class AnalysisTests(unittest.TestCase):
                                          for match in analyze(edited).matches))
             board.push_uci(played)
 
+    def test_third_queue_game_final_discovery_and_king_checks(self):
+        board = chess.Board("5k1r/p2q4/1pn1bp2/3p1p1p/2pP1NrP/P1P1BQP1/2P2P2/3RR1K1 w - - 1 23")
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        for played, expected, rule, control in (
+            ("f4e6", "f4e6", "knight_check_invites_queen_onto_discovery_file", {chess.E1: None, chess.F1: "R"}),
+            ("d7e6", None, None, {}),
+            ("e3h6", "e3h6", "bishop_discovery_leaves_queen_en_prise", {chess.E6: None, chess.D7: "q"}),
+            ("f8f7", "f8f7", "king_evades_check_and_backs_queen_off_rook_file", {chess.E1: None, chess.F1: "R"}),
+            ("e1e6", "e1e6", "rook_trades_for_queen", {chess.E6: None, chess.E7: "q"}),
+            ("f7e6", "f7e6", "king_takes_undefended_rook", {chess.E6: "B", chess.H6: None}),
+            ("h6f4", None, None, {}),
+            ("c6e7", None, None, {}),
+            ("d1e1", "d1e1", "rook_checks_forcing_king_back", {chess.E6: None, chess.F7: "k"}),
+            ("e6d7", "e6f7", "king_evades_rook_check_and_guards_minor_and_pawn", {chess.F6: None}),
+        ):
+            if expected is None:
+                board.push_uci(played)
+                continue
+            with self.subTest(ply=board.ply()):
+                analysis = analyze(board)
+                features = Features.from_analysis(analysis)
+                if board.ply() != 44:
+                    self.assertEqual(model.predict((move.uci() for move in analysis.moves), features).best_move, expected)
+                self.assertIn(rule, features.moves[expected])
+                if board.ply() == 47:
+                    self.assertIn("evasion_leaves_queen_to_rook", features.moves["h8h6"])
+                for match in analysis.matches:
+                    if match.rule != rule or match.move.uci() != expected:
+                        continue
+                    if rule == "bishop_discovery_leaves_queen_en_prise":
+                        checked = board.copy(stack=False)
+                        checked.push(match.move)
+                        self.assertEqual({line[1] for line in match.lines}, set(checked.legal_moves))
+                    for line in match.lines:
+                        position = board.copy(stack=False)
+                        for move in line:
+                            self.assertIn(move, position.legal_moves)
+                            position.push(move)
+                if control:
+                    edited = board.copy(stack=False)
+                    for square, symbol in control.items():
+                        edited.set_piece_at(square, chess.Piece.from_symbol(symbol) if symbol else None)
+                    self.assertTrue(edited.is_valid())
+                    self.assertFalse(any(match.rule == rule and match.move.uci() == expected
+                                         for match in analyze(edited).matches))
+            board.push_uci(played)
+
     def test_partial_geometry_survives_broken_mate(self):
         board = case_board()
         move = board.parse_san("Rxf7+")
@@ -790,6 +837,18 @@ class AnalysisTests(unittest.TestCase):
 
 
 class CompatibilityTests(unittest.TestCase):
+    def test_move_only_entry_points(self):
+        import reasoning
+
+        model = Path(__file__).with_name("results") / "queue-readout.json"
+        board = chess.Board()
+        self.assertEqual(reasoning.choose_move(board, readout=load_readout(model)), chess.Move.from_uci("d2d4"))
+        self.assertIsNone(reasoning.choose_move(board, readout=Readout()))
+        output = io.StringIO()
+        with patch("sys.argv", ["reasoning.py", "--best-move", "--fen", board.fen()]), redirect_stdout(output):
+            self.assertEqual(reasoning.main(), 0)
+        self.assertEqual(output.getvalue(), "d2d4\n")
+
     def test_decisions_match_all_archived_roots_and_controls(self):
         results = Path(__file__).with_name("results")
         boards, _ = load_boards()

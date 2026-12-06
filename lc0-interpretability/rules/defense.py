@@ -76,6 +76,76 @@ def only_safe_evasion(context):
     )
 
 
+def king_evades_check_and_backs_queen_off_rook_file(context):
+    board = context.board
+    color = board.turn
+    king = board.king(color)
+    if king is None:
+        return
+    enemy_rooks = board.pieces_mask(chess.ROOK, not color)
+    queens = board.pieces_mask(chess.QUEEN, color)
+    for queen in chess.scan_forward(queens):
+        file = chess.BB_FILES[chess.square_file(queen)]
+        attackers = board.attackers_mask(not color, queen) & enemy_rooks & file
+        if not attackers:
+            continue
+        for move in board.generate_legal_moves(from_mask=chess.BB_SQUARES[king], to_mask=~file & chess.BB_ALL):
+            if board.is_capture(move) or not chess.BB_KING_ATTACKS[move.to_square] & chess.BB_SQUARES[queen]:
+                continue
+            child = context.child(move)
+            for take in child.generate_legal_captures(from_mask=attackers, to_mask=chess.BB_SQUARES[queen]):
+                reply = chess.Move(move.to_square, queen)
+                if reply in play(child, take).legal_moves:
+                    yield Explanation(
+                        move, "king_evades_check_and_backs_queen_off_rook_file",
+                        ("The king evades check and stays off the rook's file while retaining a recapture on the queen's square.",),
+                        bindings=(("king", move.to_square), ("queen", queen)),
+                        lines=((move, take, reply),),
+                    )
+
+
+def evasion_leaves_queen_to_rook(context):
+    board = context.board
+    color = board.turn
+    enemy_rooks = board.pieces_mask(chess.ROOK, not color)
+    if not enemy_rooks or not board.pieces_mask(chess.QUEEN, color):
+        return
+    for move in board.legal_moves:
+        child = context.child(move)
+        queens = child.pieces_mask(chess.QUEEN, color)
+        for take in child.generate_legal_captures(from_mask=enemy_rooks, to_mask=queens):
+            after = play(child, take)
+            if not any(after.generate_legal_captures(to_mask=chess.BB_SQUARES[take.to_square])):
+                yield Explanation(
+                    move, "evasion_leaves_queen_to_rook",
+                    ("The evasion leaves the queen open to a rook capture with no immediate recapture.",),
+                    bindings=(("queen", take.to_square), ("opposing_rook", take.from_square)),
+                    lines=((move, take),),
+                )
+
+
+def king_evades_rook_check_and_guards_minor_and_pawn(context):
+    board = context.board
+    color = board.turn
+    king = board.king(color)
+    opposing_rooks = board.pieces_mask(chess.ROOK, not color)
+    if king is None or not board.checkers_mask() & opposing_rooks:
+        return
+    pawns = board.pieces_mask(chess.PAWN, color)
+    minors = (board.knights | board.bishops) & board.occupied_co[color]
+    for move in board.generate_legal_moves(from_mask=chess.BB_SQUARES[king]):
+        guarded = chess.BB_KING_ATTACKS[move.to_square]
+        if not (guarded & pawns and guarded & minors):
+            continue
+        yield Explanation(
+            move, "king_evades_rook_check_and_guards_minor_and_pawn",
+            ("The king steps out of the rook check and guards both a pawn and a minor piece.",),
+            bindings=(("king", move.to_square), ("pawn", chess.lsb(guarded & pawns)),
+                      ("minor", chess.lsb(guarded & minors))),
+            lines=((move,),),
+        )
+
+
 def knight_evades_rook_and_attacks_other_rook(context):
     board = context.board
     color = board.turn
@@ -143,6 +213,32 @@ def queen_evades_bishop_behind_contested_pawn(context):
                         lines=((move,),),
                         bindings=(("queen", target), ("supported_pawn", pawn), ("opposing_knight", knight)),
                     )
+
+
+def bishop_evades_rook_under_queen_and_pawn_cover(context):
+    board = context.board
+    color = board.turn
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    queens = board.pieces_mask(chess.QUEEN, color)
+    pawns = board.pieces_mask(chess.PAWN, color)
+    enemy_rooks = board.pieces_mask(chess.ROOK, not color)
+    for move in board.generate_legal_moves(from_mask=bishops):
+        source, target = move.from_square, move.to_square
+        if board.is_capture(move) or not board.attackers_mask(not color, source) & enemy_rooks:
+            continue
+        child = context.child(move)
+        landing = chess.BB_SQUARES[target]
+        for take in child.generate_legal_captures(from_mask=enemy_rooks, to_mask=landing):
+            replies = tuple(play(child, take).generate_legal_captures(to_mask=landing))
+            recapturers = chess.SquareSet(reply.from_square for reply in replies)
+            if recapturers & queens and recapturers & pawns:
+                yield Explanation(
+                    move, "bishop_evades_rook_under_queen_and_pawn_cover",
+                    ("The bishop leaves the rook's attack. If the other rook takes, the queen or a pawn can recapture.",),
+                    bindings=(("bishop", target), ("opposing_rook", take.from_square)),
+                    lines=tuple((move, take, reply) for reply in replies
+                                if chess.BB_SQUARES[reply.from_square] & (queens | pawns)),
+                )
 
 
 def queen_evades_pawn_and_keeps_knight_under_attack(context):
