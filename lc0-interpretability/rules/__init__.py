@@ -2,7 +2,7 @@
 
 import chess
 
-from . import defense, material, mates, opening, rook_bishop
+from . import defense, endgame, material, mates, opening, rook_bishop
 from .core import When, evaluate
 
 
@@ -32,6 +32,8 @@ RULES = (
     material.unrecapturable_piece_capture,
     material.knight_capture_unblocks_rook_support,
     material.queen_adds_pressure_to_screened_bishop,
+    material.queen_attacks_knight_and_its_edge_pawn,
+    material.bishop_exchange_keeps_connected_flank_pawns,
     material.bishop_pins_knight_pressuring_center_to_rook,
     material.supported_knight_attacks_bishop_in_center,
     opening.supported_center_pawn_advance,
@@ -40,12 +42,14 @@ RULES = (
     opening.pawn_reinforces_attacked_center,
     opening.bishop_develops_against_center_pressure,
     opening.castles_behind_pawn_shelter,
+    opening.edge_pawn_covers_knight_entry,
     opening.bishop_develops_behind_flank_pawn,
     opening.supported_pawn_break_against_locked_center,
     opening.pawn_capture_forms_central_pair,
     opening.pawn_break_supported_by_bishop_and_queen,
     opening.rooks_on_central_files,
     opening.queen_retreats_from_contested_file,
+    endgame.king_approaches_center_in_minor_piece_endgame,
 )
 
 

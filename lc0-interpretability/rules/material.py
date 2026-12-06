@@ -209,6 +209,72 @@ def queen_adds_pressure_to_screened_bishop(context):
                     )
 
 
+def queen_attacks_knight_and_its_edge_pawn(context):
+    board = context.board
+    color = board.turn
+    queens = board.pieces_mask(chess.QUEEN, color)
+    knights = board.pieces_mask(chess.KNIGHT, not color)
+    pawns = board.pieces_mask(chess.PAWN, not color) & (chess.BB_FILE_A | chess.BB_FILE_H)
+    if not queens or not knights or not pawns:
+        return
+    for move in board.generate_legal_moves(from_mask=queens):
+        if board.is_capture(move):
+            continue
+        child = context.child(move)
+        attacks = child.attacks_mask(move.to_square)
+        if not (attacks & knights and attacks & pawns):
+            continue
+        if any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+            continue
+        for knight in chess.scan_forward(attacks & knights):
+            threatened_pawns = chess.BB_KNIGHT_ATTACKS[knight] & attacks & pawns
+            for pawn in chess.scan_forward(threatened_pawns):
+                yield Explanation(
+                    move, "queen_attacks_knight_and_its_edge_pawn",
+                    ("The queen attacks both an opposing knight and an edge pawn that knight guards.",),
+                    bindings=(("queen", move.to_square), ("knight", knight), ("pawn", pawn)),
+                    lines=((move,),),
+                )
+
+
+def bishop_exchange_keeps_connected_flank_pawns(context):
+    board = context.board
+    if board.queens or board.rooks:
+        return
+    color = board.turn
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
+    if bishops.bit_count() != 1 or enemy_bishops.bit_count() != 1:
+        return
+    pawns = board.pieces_mask(chess.PAWN, color)
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    inner_files = {1: 0, 6: 7}
+    for move in board.generate_legal_captures(from_mask=bishops, to_mask=enemy_bishops):
+        landing = move.to_square
+        file = chess.square_file(landing)
+        if file not in inner_files:
+            continue
+        inner_pawns = pawns & chess.BB_FILES[file]
+        outer_pawns = pawns & chess.BB_FILES[inner_files[file]]
+        if not inner_pawns or not outer_pawns:
+            continue
+        child = context.child(move)
+        reply = next(child.generate_legal_captures(from_mask=enemy_knights,
+                                                   to_mask=chess.BB_SQUARES[landing]), None)
+        if reply is None:
+            continue
+        for inner in chess.scan_forward(inner_pawns):
+            for outer in chess.scan_forward(outer_pawns):
+                if abs(chess.square_rank(inner) - chess.square_rank(outer)) <= 1:
+                    yield Explanation(
+                        move, "bishop_exchange_keeps_connected_flank_pawns",
+                        ("The last bishops can trade while leaving connected pawns on the wing.",
+                         "The opposing knight recaptures on the inner pawn's file."),
+                        bindings=(("inner_pawn", inner), ("outer_pawn", outer), ("knight", landing)),
+                        lines=((move, reply),),
+                    )
+
+
 def knight_capture_unblocks_rook_support(context):
     board = context.board
     color = board.turn

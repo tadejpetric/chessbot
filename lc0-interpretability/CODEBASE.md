@@ -42,6 +42,8 @@ for match in analysis.matches:
 | Fianchetto, central pawn break, and rook deployment | [opening.py](rules/opening.py) · [mates.py](rules/mates.py) | [After both sides castle](#after-both-sides-castle) |
 | Relative pin and the central pawn exchange | [material.py](rules/material.py) · [opening.py](rules/opening.py) | [The center opens](#the-center-opens) |
 | Recapture geometry, queen retreats, and rook exchanges | [material.py](rules/material.py) · [opening.py](rules/opening.py) | [Exchanges on the d-file](#exchanges-on-the-d-file) |
+| Restricting a knight and trading the last bishops | [opening.py](rules/opening.py) · [material.py](rules/material.py) | [The final exchanges](#the-final-exchanges) |
+| King activity in the minor-piece endgame | [endgame.py](rules/endgame.py) | [King activity](#king-activity) |
 
 ## First queue sample
 
@@ -222,6 +224,47 @@ At ply 33, the new double-attack rule initially displaced the earlier correct `.
 
 The dataloader recorded checks for plies 27 through 33 on 2026-12-06.
 
+## The final exchanges
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 34 | h3 | 25.98% | 21.08% |
+| 35 | ...Qxd8 | 98.88% | 98.65% |
+| 36 | h3 | 22.62% | 26.61% |
+| 37 | ...Qa5 | 29.19% | 11.04% |
+| 38 | Nxd1 | 100% | 100% |
+| 39 | ...Bxb2 | 54.99% | 53.14% |
+| 40 | Nxb2 | 94.63% | 94.40% |
+
+At plies 34 and 36, `h3` covers g4 against the f6 knight while keeping f2 and g2 in place. Removing the knight changed the `h3`–`g3` margin from +0.740 to −0.243 and from +0.628 to −0.269. The edited first-block f6 token moved the clean margins to −0.233 and −0.259. Reciprocal swaps restored +0.703 and +0.587. Moving the knight to h6, where it could still reach g4, preserved `h3` as first choice. Removing the opposing heavy piece on the d-file displaced `h3` on both boards. The Python rule requires a nearby back-rank king, the other shelter pawns, and a heavy-piece line to the back rank.
+
+On ply 37, `...Qa5` attacks both the c3 knight and the a2 pawn it defends. Removing a2 flipped the `Qa5`–`Qxd1+` margin from +0.401 to −2.041. Swapping the edited first-block a2 token into the clean run moved the margin to −1.987, and the reciprocal restored +0.385. Moving a2 to a4 kept the pawn in the knight's attack mask and kept `...Qa5` first. Moving it to a3 removed that link and gave the lead to `...Qxd1+`. Removing the b2 bishop preserved `...Qa5`, so the rule checks the knight and pawn relationship.
+
+At ply 39, `...Bxb2 Nxb2` exchanges the last bishops and leaves Black's connected a- and b-pawns on the wing where White's knight recaptures. Removing b7 flipped the `Bxb2`–`Nd7` margin from +0.485 to −0.684. The first-block b7 token moved the clean margin to −0.589, and the reciprocal restored +0.418. Removing a7 also flipped the preference. Removing c6 or shifting b7 to b6 preserved it. The rule recognizes the bishop exchange with a knight recapture on the inner pawn's file. The existing capture rule already selected plies 35, 38, and 40, so those positions were omitted from the fit.
+
+## King activity
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 41 | ...Kf8 | 55.23% | 37.09% |
+| 42 | Kf1 | 47.80% | 38.60% |
+| 43 | ...Kf8 | 75.81% | 37.09% |
+| 44 | Kf2 | 55.18% | 79.15% |
+| 45 | ...Ke7 | 72.66% | 77.09% |
+
+After both sides are down to knights and pawns, T1 leads with an inward king move on all five remaining boards. Moving the f7 pawn to f5 at ply 41 made the diagonal `...Kf7` first and lowered the `...Kf8` logit from +1.824 to −0.308. The edited first-block f7 token moved the clean `Kf8`–`Ne4` margin from +0.877 to −3.099, and the reciprocal restored +1.646. At ply 42, putting the f2 pawn on f3 made `Kf2` first. The game subsequently reached a board that offered the same diagonal step. Adding a friendly rook at plies 41 and 42 displaced king centralization as first choice. Adding a friendly bishop reduced the king logit while leaving it first on both boards. The rule scores each legal king move by how many rank and file steps it saves on the route to a central square when each side has at most one minor piece and the heavy pieces have been exchanged.
+
+### Completed game audit
+
+The dataloader recorded checks for plies 34 through 45 on 2026-12-06. These finish all 46 recorded half-moves of Edvardsen–Carlsen, Gausdal 2001. The source PGN records a draw after `23...Ke7`.
+
+A fresh full-game collection verified unique top-move agreement on all 46 pre-move positions. Mean policy KL on the game was 0.496, WDL KL was 0.0081, and moves-left mean absolute error was 5.31. The queue fit includes 41 of the game's positions and seven earlier case-study roots. The remaining five game positions were checked without adding them to the fit. Use a fresh database to reproduce the game replay with the shipped readout.
+
+```sh
+python corpus.py --db /tmp/lc0-full-first-game.sqlite collect --pgn ../datasets/lc0-positions/master-games.pgn --limit-games 1
+python corpus.py --db /tmp/lc0-full-first-game.sqlite evaluate results/queue-readout.json --split train
+```
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -255,8 +298,11 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00001:23 --locator master-00001:24 --locator master-00001:25 \
   --locator master-00001:26 --locator master-00001:27 --locator master-00001:28 \
   --locator master-00001:29 --locator master-00001:30 --locator master-00001:31 \
-  --locator master-00001:32 --locator master-00001:33
-python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 400
+  --locator master-00001:32 --locator master-00001:33 --locator master-00001:34 \
+  --locator master-00001:36 --locator master-00001:37 --locator master-00001:39 \
+  --locator master-00001:41 --locator master-00001:42 --locator master-00001:43 \
+  --locator master-00001:44 --locator master-00001:45
+python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 800
 ```
 
 For another sample, `--stride 16` takes plies 0, 16, 32 and so on. The default stride of 1 collects every position preceding a played move. Omit the game limit to read the whole PGN. Re-running collection can extend the sample at a denser stride.

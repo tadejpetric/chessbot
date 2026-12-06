@@ -224,6 +224,51 @@ def castles_behind_pawn_shelter(context):
             )
 
 
+def edge_pawn_covers_knight_entry(context):
+    board = context.board
+    color = board.turn
+    king = board.king(color)
+    home_rank = chess.BB_RANK_1 if color else chess.BB_RANK_8
+    if king is None or not chess.BB_SQUARES[king] & home_rank:
+        return
+
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    if not enemy_knights:
+        return
+    enemy_heavy = (board.queens | board.rooks) & board.occupied_co[not color]
+    if not any(board.attacks_mask(square) & home_rank & chess.BB_FILES[chess.square_file(square)]
+               for square in chess.scan_forward(enemy_heavy)):
+        return
+
+    home_pawns = chess.BB_RANK_2 if color else chess.BB_RANK_7
+    pawns = board.pieces_mask(chess.PAWN, color) & home_pawns
+    edge_files = chess.BB_FILE_A | chess.BB_FILE_H
+    forward = 8 if color else -8
+    for move in board.generate_legal_moves(from_mask=pawns & edge_files):
+        if move.to_square - move.from_square != forward:
+            continue
+        file = chess.square_file(move.from_square)
+        inward = 1 if file == 0 else -1
+        if abs(chess.square_file(king) - file) > 2:
+            continue
+        if not all(pawns & chess.BB_FILES[file + inward * delta] for delta in (1, 2)):
+            continue
+        covered = chess.lsb(chess.BB_PAWN_ATTACKS[color][move.to_square])
+        knight_sources = chess.BB_KNIGHT_ATTACKS[covered] & enemy_knights
+        if knight_sources and board.piece_at(covered) is None:
+            child = context.child(move)
+            if any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+                continue
+            yield Explanation(
+                move, "edge_pawn_covers_knight_entry",
+                ("The edge pawn covers a square the opposing knight could reach.",
+                 "The other shelter pawns stay home while an opposing heavy piece has a line to the back rank."),
+                bindings=(("pawn", move.to_square), ("covered_square", covered),
+                          ("knight", chess.lsb(knight_sources))),
+                lines=((move,),),
+            )
+
+
 def bishop_develops_behind_flank_pawn(context):
     board = context.board
     color = board.turn
