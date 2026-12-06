@@ -965,6 +965,63 @@ def knight_removes_pawn_defending_rook_target(context):
                     )
 
 
+def queen_backs_knight_attacking_multiple_targets(context):
+    board = context.board
+    color = board.turn
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    queens = board.pieces_mask(chess.QUEEN, color)
+    bishops = board.pieces_mask(chess.BISHOP, not color)
+    pawn_files = chess.BB_FILE_A | chess.BB_FILE_D | chess.BB_FILE_E | chess.BB_FILE_H
+    pawns = board.pieces_mask(chess.PAWN, not color) & pawn_files
+    if not all((knights, queens, pawns)):
+        return
+    for move in board.generate_legal_moves(from_mask=knights):
+        if board.is_capture(move):
+            continue
+        square = move.to_square
+        targets = chess.BB_KNIGHT_ATTACKS[square] & (pawns | bishops)
+        if targets.bit_count() < 2:
+            continue
+        child = context.child(move)
+        support = child.attackers_mask(color, square) & queens
+        if support and not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[square])):
+            yield Explanation(
+                move, "queen_backs_knight_attacking_multiple_targets",
+                ("A queen-backed knight attacks several opposing pieces or pawns.",),
+                bindings=(("knight", square), ("covering_queen", chess.lsb(support))),
+                lines=((move,),),
+            )
+
+
+def knight_retreats_to_guard_two_pawns(context):
+    board = context.board
+    color = board.turn
+    pawns = board.pieces_mask(chess.PAWN, color)
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    center = chess.BB_D4 | chess.BB_E4 | chess.BB_D5 | chess.BB_E5
+    enemy_center_pawns = board.pieces_mask(chess.PAWN, not color) & center
+    if any(board.generate_legal_captures(from_mask=pawns, to_mask=enemy_center_pawns)):
+        return
+    for move in board.generate_legal_moves(from_mask=knights):
+        if (move.to_square > move.from_square) == color or board.is_capture(move):
+            continue
+        defended = chess.BB_KNIGHT_ATTACKS[move.to_square] & pawns
+        for pawn in chess.scan_forward(defended & center):
+            peers = defended & chess.BB_RANKS[chess.square_rank(pawn)] & ~chess.BB_SQUARES[pawn]
+            if not peers or not board.attackers_mask(not color, pawn) & enemy_knights:
+                continue
+            child = context.child(move)
+            if not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+                yield Explanation(
+                    move, "knight_retreats_to_guard_two_pawns",
+                    ("The knight retreats to cover an attacked central pawn and a second pawn on its rank.",),
+                    bindings=(("knight", move.to_square), ("central_pawn", pawn),
+                              ("second_pawn", chess.lsb(peers))),
+                    lines=((move,),),
+                )
+
+
 def knight_captures_knight_forking_rook(context):
     board = context.board
     color = board.turn

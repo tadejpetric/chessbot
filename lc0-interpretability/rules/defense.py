@@ -209,6 +209,39 @@ def king_steps_off_queen_file_to_guard_pawn(context):
                     )
 
 
+def queen_leaves_rook_file_and_joins_knight_pressure(context):
+    board = context.board
+    color = board.turn
+    enemy_rooks = board.pieces_mask(chess.ROOK, not color)
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    edge = chess.BB_FILE_A | chess.BB_FILE_H
+    if not all((enemy_rooks, enemy_pawns & edge, knights)):
+        return
+    for queen in board.pieces(chess.QUEEN, color):
+        file = chess.BB_FILES[chess.square_file(queen)]
+        if not board.attackers_mask(not color, queen) & enemy_rooks & file:
+            continue
+        for move in board.generate_legal_moves(from_mask=chess.BB_SQUARES[queen], to_mask=~file & chess.BB_ALL):
+            if board.is_capture(move):
+                continue
+            child = context.child(move)
+            attacks = child.attacks_mask(move.to_square)
+            if not (attacks & knights and attacks & enemy_pawns & edge):
+                continue
+            if any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+                continue
+            for knight in chess.scan_forward(attacks & knights):
+                pawns = attacks & enemy_pawns & edge & chess.BB_KNIGHT_ATTACKS[knight]
+                if pawns:
+                    yield Explanation(
+                        move, "queen_leaves_rook_file_and_joins_knight_pressure",
+                        ("The queen escapes the rook's file, keeps the knight defended and joins its attack on an edge pawn.",),
+                        bindings=(("queen", move.to_square), ("knight", knight), ("target_pawn", chess.lsb(pawns))),
+                        lines=((move,),),
+                    )
+
+
 def queen_evades_bishop_and_pins_pawn_to_king(context):
     board = context.board
     color = board.turn

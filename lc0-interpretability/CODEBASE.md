@@ -558,6 +558,41 @@ At ply 26, `Bf4` escapes the f6 pawn and guards e5, which the same pawn attacks.
 
 All fourteen disagreements entered the 2,400-epoch queue fit. The fitted readout matches all 146 checked positions across the three games. At ply 17, the doubled-pawn break bonus defers to the immediate pressure on f5. At ply 26, the bishop retreat can distinguish addressing the advanced pawn attacked by f6 from covering d4 while e5 stays under attack. The dataloader recorded checks for `master-00003:16` through `:29` on 2026-12-06.
 
+## Carlsen–Fant rook files and knight targets
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 30 | Ne2 | 48.35% | 43.09% |
+| 31 | ...cxd4 | 37.96% | 23.26% |
+| 32 | Nf4 | 33.09% | 18.82% |
+| 33 | ...Kf7 | 46.48% | 46.22% |
+| 34 | Nf4 | 28.41% | 20.68% |
+| 35 | ...Rag8 | 76.75% | 76.27% |
+| 36 | Qf3 | 54.57% | 54.52% |
+| 37 | ...cxd4 | 35.16% | 22.22% |
+| 38 | Rfe1 | 33.81% | 33.67% |
+| 39 | ...cxd4 | 39.31% | 22.22% |
+| 40 | Rfe1 | 39.22% | 39.37% |
+| 41 | ...Ne7 | 41.64% | 41.88% |
+| 42 | Bc1 | 29.69% | 29.46% |
+| 43 | ...Ne7 | 40.20% | 39.93% |
+
+At ply 30, `Ne2` covers c3 and d4 and keeps the g3 queen connected to the e3 bishop under attack by Black's queen. `Nf3` cuts that line. Moving the bishop back to c1 flipped the `Ne2`–`O-O-O` margin from +1.110 to −0.442. The first-block e3 token swap moved the clean margin to −0.706, and the reciprocal restored +0.646. Removing either c3 or d4 also made queenside castling first.
+
+At plies 32 and 34, `Nf4` receives queen cover and attacks the e6 bishop and d5 and h5 pawns. Moving the g3 queen to h3 flipped the ply-32 `Nf4`–`O-O` margin from +0.097 to −0.410. The edited first-block g3 token moved it to −0.225, and the reciprocal restored +0.209. The equivalent edit at ply 34 lowered the `Nf4` logit from +1.636 to +0.297 while it remained first. Moving the e6 bishop away preserved `Nf4` at both roots, where the knight still attacks both pawns.
+
+At ply 33, `...Kf7` steps behind f6 and clears the a8 rook's path to g8. Moving the white queen off the g-file flipped the `Kf7`–`cxd4` margin from +0.637 to −0.581. Moving the a8 rook to a7 left `...Kf7` ahead of `...cxd4` but gave `...Rg8` first place. At ply 35, `...Rag8` brings that rook over to attack the queen. If `Qxg8+` follows, the h8 rook can recapture. Moving the h8 rook to h7 lowered the `Rag8` logit from +2.417 to +2.025, and the first-block h8 swap cut the margin against the original `Rhg8` alternative from +2.089 to +0.963. Removing h5 increased that margin, so the preference extends beyond protecting that pawn.
+
+At ply 36, `Qf3` leaves the g8 rook's file, keeps the f4 knight defended and joins its attack on h5. Removing h5 flipped the `Qf3`–`Qh2` margin from +0.830 to −3.083. The first-block h5 swap moved the clean margin to −2.890, and the reciprocal restored +0.748. Moving the knight back to e2 also flipped the margin.
+
+At plies 38 and 40, `Rfe1` supports the e3 bishop and lines up with the e6 bishop already under knight attack. Moving e3 back to c1 flipped the ply-38 margin against `Rae1` from +0.868 to −0.150. At ply 40, the d1 rook is already on its file. Moving the f4 knight back to e2 displaced `Rfe1`. The two roots keep the same e-file alignment.
+
+At plies 41 and 43, `...Ne7` guards d5 and f5. The f4 knight attacks d5, and f5 can support rook activity on g4. Removing d5 lowered the ply-41 `Ne7` logit from +1.500 to +0.515. Removing f5 lowered the ply-43 logit from +1.546 to +1.301. The move stayed first in both edits. At ply 39, moving the c5 pawn to c4 made `...Ne7` first and flipped its margin against `...Rg4` from −0.843 to +1.554. The edited first-block c5 token moved the clean margin to +1.041, and the reciprocal moved it to −1.193. The rule defers the retreat when a pawn can already take in the center.
+
+At ply 42, `Bc1` clears the e-file for an attack on e6 and leaves the d1 rook's line to d4 clear. `Bd2` would block that second file. Moving the d1 rook to a1 flipped the `Bc1`–`Bd2` margin from +0.340 to −0.453. Its edited first-block token also flipped the margin, to −0.191, and the reciprocal restored +0.100. Moving the e1 rook away made `g3` first.
+
+The eleven disagreements entered the 2,400-epoch queue fit. The three existing `...cxd4` matches stayed out of it. The readout agrees with LC0's top move on all 160 checked positions across the three games. The dataloader recorded checks for `master-00003:30` through `:43` on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -623,7 +658,11 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00003:18 --locator master-00003:19 --locator master-00003:20 \
   --locator master-00003:21 --locator master-00003:22 --locator master-00003:23 \
   --locator master-00003:24 --locator master-00003:25 --locator master-00003:26 \
-  --locator master-00003:27 --locator master-00003:28 --locator master-00003:29
+  --locator master-00003:27 --locator master-00003:28 --locator master-00003:29 \
+  --locator master-00003:30 --locator master-00003:32 --locator master-00003:33 \
+  --locator master-00003:34 --locator master-00003:35 --locator master-00003:36 \
+  --locator master-00003:38 --locator master-00003:40 --locator master-00003:41 \
+  --locator master-00003:42 --locator master-00003:43
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400
 ```
 
