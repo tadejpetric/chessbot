@@ -35,6 +35,7 @@ for match in analysis.matches:
 | Royal fork and pinned recapturers | [material.py](rules/material.py) | [Suite](SUITE.md) |
 | Supported central pawn advance that frees a bishop | [opening.py](rules/opening.py) | [First queue sample](#first-queue-sample) |
 | Flank pawn contests an opposing central advance | [opening.py](rules/opening.py) | [After 1.d4 Nf6](#after-1d4-nf6) |
+| Flank pawn challenges an occupied center | [opening.py](rules/opening.py) | [After the central pawns meet](#after-the-central-pawns-meet) |
 
 ## First queue sample
 
@@ -89,6 +90,24 @@ The Python rule recognizes a legal flank pawn advance that contests an opposing 
 
 The dataloader recorded both checks on 2026-12-06.
 
+## After the central pawns meet
+
+On `master-00001:3`, Python and native LC0 both chose `d5`. The T1 policy assigned 45.75% to `d5` and 20.16% to `c6`. At plies 4 through 6, the previous Python readout tied all moves, and native LC0 and NumPy chose a flank advance on each board.
+
+| Ply | LC0 first choice | T1 prior | Runner-up | Clean margin | Opposing b-pawn attacks landing | Opposing b-pawn one rank farther back |
+|---|---|---:|---|---:|---:|---:|
+| 4 | c4 | 42.82% | Bf4 | +0.720 | −4.983 | +1.669 |
+| 5 | c5 | 44.07% | e6 | +1.199 | −2.981 | +1.984 |
+| 6 | c4 | 54.10% | Bd3 | +1.549 | −0.830 | +0.808 |
+
+The margin compares the clean first choice and runner-up under each edit. The pawn attack edit moved b7→b5 or b2→b4. The control moved the same pawn one rank less. The attack edit displaced the flank advance as first choice on all three boards. The control preserved the pairwise preference, although other moves could take first place.
+
+The first-block token at the attacking pawn's destination was enough to reverse the clean margin on every root. The margins after those swaps were −2.650, −3.627, and −1.217. Swapping the clean token back into the edited run restored positive margins of +2.579, +0.798, and +1.846. Final c4 or c5 token swaps also reversed the clean margin on all three roots. These interventions trace where the board edit influences the target score.
+
+The alternative central advance mattered. Reinstating the friendly d-pawn on its starting square at plies 4, 5, and 6 made its two-square advance the T1 first choice. Moving Black's d-pawn up to d5 at ply 3, with Black still to move, made `c5` the first choice and raised its raw logit from −1.892 to +1.963. Removing only the opposing central pawn produced mixed effects across the three boards, so the probes support a position-dependent preference.
+
+The rule matches a two-square flank advance that attacks an opposing central piece when a two-square advance on that central file is unavailable. It checks legal pawn captures, including en passant, and abstains if a pawn outside the center can immediately take the advancing pawn. It ranks the flank advance first at plies 4 through 6 while the readout still ranks `d5` first at plies 1 and 3. Other policy preferences remain unresolved. The dataloader recorded checks for plies 3 through 6 on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -108,11 +127,12 @@ python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/seven.json
 python corpus.py --db /tmp/lc0-seven.sqlite evaluate /tmp/seven.json --split train
 ```
 
-Add the two investigated queue roots that needed a correction to reproduce the queue readout.
+Add the investigated queue roots that needed a correction to reproduce the queue readout.
 
 ```sh
 python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positions/master-games.pgn \
-  --locator master-00001:0 --locator master-00001:2
+  --locator master-00001:0 --locator master-00001:2 --locator master-00001:4 \
+  --locator master-00001:5 --locator master-00001:6
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json
 ```
 

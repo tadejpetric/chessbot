@@ -29,6 +29,7 @@ RULES = (
     material.captures_against_pinned_defenders,
     opening.supported_center_pawn_advance,
     opening.flank_pawn_contests_center,
+    opening.flank_pawn_challenges_occupied_center,
 )
 
 

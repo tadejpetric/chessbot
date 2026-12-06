@@ -70,6 +70,31 @@ class AnalysisTests(unittest.TestCase):
                 edited.set_piece_at(target, edited.remove_piece_at(source))
                 self.assertEqual(matches(edited), [])
 
+    def test_queue_flank_pawn_challenges_the_center_without_hanging_to_another_pawn(self):
+        board = chess.Board()
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        for move in ("d2d4", "g8f6", "g1f3"):
+            board.push_uci(move)
+
+        def matches(root):
+            return {match.move.uci() for match in analyze(root).matches
+                    if match.rule == "flank_pawn_challenges_occupied_center"}
+
+        self.assertEqual(matches(board), set())
+        for move, expected in (("d7d5", "c2c4"), ("e2e3", "c7c5"), ("c8f5", "c2c4")):
+            board.push_uci(move)
+            with self.subTest(ply=board.ply()):
+                self.assertEqual(matches(board), {expected})
+                analysis = analyze(board)
+                prediction = model.predict((m.uci() for m in analysis.moves), Features.from_analysis(analysis))
+                self.assertEqual(prediction.best_move, expected)
+
+        for destination, expected in ((chess.B6, {"c2c4"}), (chess.B5, set()), (chess.B4, set())):
+            with self.subTest(destination=chess.square_name(destination)):
+                edited = board.copy()
+                edited.set_piece_at(destination, edited.remove_piece_at(chess.B7))
+                self.assertEqual(matches(edited), expected)
+
     def test_partial_geometry_survives_broken_mate(self):
         board = case_board()
         move = board.parse_san("Rxf7+")

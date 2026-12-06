@@ -39,6 +39,19 @@ def supported_center_pawn_advance(context):
                 )
 
 
+def double_pawn_advances(context):
+    board = context.board
+    color = board.turn
+    forward = 8 if color else -8
+    pawns = board.pieces_mask(chess.PAWN, color)
+    advances = {}
+    for move in context.legal_moves:
+        if (move.to_square - move.from_square == 2 * forward
+                and chess.BB_SQUARES[move.from_square] & pawns):
+            advances[move.to_square] = move
+    return advances
+
+
 def flank_pawn_contests_center(context):
     board = context.board
     color = board.turn
@@ -46,13 +59,7 @@ def flank_pawn_contests_center(context):
     enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
     if not enemy_knights:
         return
-    pawns = board.pieces_mask(chess.PAWN, color)
-    advances = {}
-    for move in context.legal_moves:
-        if (move.to_square - move.from_square == 2 * forward
-                and chess.BB_SQUARES[move.from_square] & pawns):
-            advances[move.to_square] = move
-
+    advances = context.query(double_pawn_advances)
     for landing, move in advances.items():
         if chess.BB_SQUARES[landing] & CENTER:
             continue
@@ -83,3 +90,35 @@ def flank_pawn_contests_center(context):
                               ("enemy_knight", capture.from_square)),
                     lines=((center_move, capture),),
                 )
+
+
+def flank_pawn_challenges_occupied_center(context):
+    board = context.board
+    color = board.turn
+    targets = board.occupied_co[not color] & CENTER
+    if not targets:
+        return
+    enemy_flank_pawns = board.pieces_mask(chess.PAWN, not color) & ~CENTER
+    advances = context.query(double_pawn_advances)
+    forward = 8 if color else -8
+    for landing, move in advances.items():
+        if chess.BB_SQUARES[landing] & CENTER:
+            continue
+        contested = chess.BB_PAWN_ATTACKS[color][landing] & targets
+        if not contested:
+            continue
+        child = context.child(move)
+        if (any(child.generate_legal_captures(from_mask=enemy_flank_pawns,
+                                              to_mask=chess.BB_SQUARES[landing]))
+                or any(child.generate_legal_ep(from_mask=enemy_flank_pawns))):
+            continue
+        for square in chess.scan_forward(contested):
+            if square - forward in advances:
+                continue
+            yield Explanation(
+                move, "flank_pawn_challenges_occupied_center",
+                ("The flank pawn attacks an opposing piece on a central square.",
+                 "A two-square advance by a pawn on that central file is unavailable.",
+                 "An opposing pawn outside the center cannot immediately capture the advancing pawn."),
+                bindings=(("flank_landing", landing), ("contested_square", square)),
+            )
