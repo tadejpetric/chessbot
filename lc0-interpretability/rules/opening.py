@@ -466,6 +466,10 @@ def flank_pawn_challenges_occupied_center(context):
     queens = board.pieces(chess.QUEEN, not color)
     shelter_is_targeted = any(next(queen_targets_pawn_in_front_of_corner_rook(board, queen, not color), None)
                               is not None for queen in queens)
+    friendly_knights = board.pieces_mask(chess.KNIGHT, color)
+    enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
+    queen_and_bishop_target_knight = any(board.attackers_mask(not color, knight) & enemy_bishops
+                                         for queen in queens for knight in board.attacks(queen) & friendly_knights)
     advances = context.query(double_pawn_advances)
     forward = 8 if color else -8
     central_advances = {
@@ -507,7 +511,8 @@ def flank_pawn_challenges_occupied_center(context):
                 bindings=(("flank_landing", landing), ("contested_square", square)),
             )
             doubled = enemy_pawns & chess.BB_FILES[chess.square_file(landing)]
-            if doubled.bit_count() >= 2 and enemy_pawns & chess.BB_SQUARES[square] and not shelter_is_targeted:
+            if (doubled.bit_count() >= 2 and enemy_pawns & chess.BB_SQUARES[square]
+                    and not (shelter_is_targeted or queen_and_bishop_target_knight)):
                 yield Explanation(
                     move, "flank_pawn_break_on_doubled_pawn_file",
                     ("The flank pawn advances on a file with doubled enemy pawns and attacks a central pawn.",),
@@ -747,6 +752,88 @@ def bishop_develops_behind_flank_pawn(context):
                     bindings=(("bishop", landing), ("king_pawn", king_pawn)),
                     lines=((move,),),
                 )
+
+
+def bishop_develops_on_flank_to_offer_exchange(context):
+    board = context.board
+    color = board.turn
+    home_rank = chess.BB_RANK_1 if color else chess.BB_RANK_8
+    bishops = board.pieces_mask(chess.BISHOP, color) & home_rank
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
+    edge = chess.BB_FILE_A | chess.BB_FILE_H
+    if not bishops or not knights or not enemy_bishops:
+        return
+    for move in board.generate_legal_moves(from_mask=bishops, to_mask=edge):
+        if board.is_capture(move):
+            continue
+        square = chess.BB_SQUARES[move.to_square]
+        child = context.child(move)
+        for take in child.generate_legal_captures(from_mask=enemy_bishops, to_mask=square):
+            reply = next(play(child, take).generate_legal_captures(from_mask=knights, to_mask=square), None)
+            if reply:
+                yield Explanation(
+                    move, "bishop_develops_on_flank_to_offer_exchange",
+                    ("The bishop develops to challenge the opposing bishop and a knight can recapture.",),
+                    bindings=(("bishop", move.to_square), ("opposing_bishop", take.from_square),
+                              ("covering_knight", reply.from_square)),
+                    lines=((move, take, reply),),
+                )
+
+
+def knight_develops_without_screening_queen_bishop(context):
+    board = context.board
+    color = board.turn
+    home = chess.BB_RANK_1 if color else chess.BB_RANK_8
+    knights = board.pieces_mask(chess.KNIGHT, color) & home
+    queens = board.pieces(chess.QUEEN, color)
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    pawns = board.pieces_mask(chess.PAWN, color)
+    if not all((knights, queens, bishops, enemy_knights)):
+        return
+    for queen in queens:
+        for bishop in board.attacks(queen) & bishops:
+            if not board.attacks_mask(bishop) & board.attacks_mask(queen) & enemy_knights:
+                continue
+            screen = chess.between(queen, bishop)
+            if not any(board.generate_legal_moves(from_mask=knights, to_mask=screen)):
+                continue
+            for move in board.generate_legal_moves(from_mask=knights, to_mask=~screen & chess.BB_ALL):
+                covered = chess.BB_KNIGHT_ATTACKS[move.to_square] & pawns
+                if board.is_capture(move) or not (covered & CENTER and covered & ~CENTER):
+                    continue
+                child = context.child(move)
+                if not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+                    yield Explanation(
+                        move, "knight_develops_without_screening_queen_bishop",
+                        ("The knight covers two pawns and keeps the queen's line to the bishop clear.",
+                         "The queen and bishop can continue to attack the opposing knight."),
+                        bindings=(("knight", move.to_square), ("queen", queen), ("bishop", bishop)),
+                        lines=((move,),),
+                    )
+
+
+def flank_pawn_captures_to_open_doubled_pawn_file(context):
+    board = context.board
+    color = board.turn
+    pawns = board.pieces_mask(chess.PAWN, color)
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    flank = chess.BB_ALL & ~(chess.BB_FILE_D | chess.BB_FILE_E)
+    for move in board.generate_legal_captures(from_mask=pawns & flank, to_mask=enemy_pawns & CENTER):
+        file = chess.BB_FILES[chess.square_file(move.from_square)]
+        doubled = file & enemy_pawns
+        if doubled.bit_count() < 2:
+            continue
+        child = context.child(move)
+        for reply in child.generate_legal_captures(from_mask=doubled, to_mask=chess.BB_SQUARES[move.to_square]):
+            yield Explanation(
+                move, "flank_pawn_captures_to_open_doubled_pawn_file",
+                ("The flank pawn captures in the center.",
+                 "Recapturing with the forward doubled pawn leaves the rear pawn on a half-open file."),
+                bindings=(("captured_pawn", move.to_square), ("recapturing_pawn", reply.from_square)),
+                lines=((move, reply),),
+            )
 
 
 def supported_pawn_break_against_locked_center(context):

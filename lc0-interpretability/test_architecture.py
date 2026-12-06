@@ -635,6 +635,49 @@ class AnalysisTests(unittest.TestCase):
                                          for match in analyze(edited).matches))
             board.push_uci(played)
 
+    def test_third_queue_game_queen_threats_and_center_exchanges(self):
+        board = chess.Board("rnbqk2r/p1p2pp1/1p2p3/3pPn1p/3P2Q1/P1PB4/2P2PPP/R1B1K1NR w KQkq - 0 9")
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        bishop_tempo = "queen_backs_bishop_development_against_queen"
+        central_exchange = "flank_pawn_captures_to_open_doubled_pawn_file"
+        for played, expected, rule, control in (
+            ("g4h3", "g4f3", "queen_evades_pawn_and_keeps_knight_under_attack", {chess.H5: None, chess.H7: "p"}),
+            ("c7c5", "c8a6", "bishop_develops_on_flank_to_offer_exchange", {chess.B6: None, chess.B7: "p"}),
+            ("d3f5", "g1e2", "knight_develops_without_screening_queen_bishop", {chess.H3: None, chess.G3: "Q"}),
+            ("e6f5", "e6f5", "pawn_capture_opens_bishop_cover", {chess.C8: None}),
+            ("h3g3", "h3g3", "queen_switches_to_attack_shelter_and_guard_advanced_pawn", {chess.E5: None}),
+            ("e8f8", "e8f8", "king_steps_off_queen_file_to_guard_pawn", {chess.G3: None, chess.F3: "Q"}),
+            ("h2h4", "c1g5", bishop_tempo, {chess.D8: None, chess.E8: "q"}),
+            ("b8c6", "c5d4", central_exchange, {chess.C3: None}),
+            ("c1g5", "c1g5", bishop_tempo, {chess.G3: None, chess.H3: "Q"}),
+            ("f7f6", "d8e8", "queen_evades_bishop_and_pins_pawn_to_king", {chess.G5: None, chess.C1: "B"}),
+            ("e5f6", "g5f4", "bishop_retreat_covers_advanced_center_pawn", {chess.E5: None}),
+            ("g7f6", "g7f6", "shelter_pawn_captures_intruding_pawn_under_queen_cover", {chess.G5: None, chess.C1: "B"}),
+            ("g5e3", "g5e3", "bishop_retreat_covers_home_center_pawn", {chess.D4: None}),
+            ("d8e7", "c5d4", central_exchange, {chess.C3: None}),
+        ):
+            with self.subTest(ply=board.ply()):
+                analysis = analyze(board)
+                features = Features.from_analysis(analysis)
+                self.assertEqual(model.predict((move.uci() for move in analysis.moves), features).best_move, expected)
+                self.assertIn(rule, features.moves[expected])
+                for match in analysis.matches:
+                    if match.rule != rule or match.move.uci() != expected:
+                        continue
+                    for line in match.lines:
+                        position = board.copy(stack=False)
+                        for move in line:
+                            self.assertIn(move, position.legal_moves)
+                            position.push(move)
+                edited = board.copy(stack=False)
+                edited.ep_square = None
+                for square, symbol in control.items():
+                    edited.set_piece_at(square, chess.Piece.from_symbol(symbol) if symbol else None)
+                self.assertTrue(edited.is_valid())
+                self.assertFalse(any(match.rule == rule and match.move.uci() == expected
+                                     for match in analyze(edited).matches))
+            board.push_uci(played)
+
     def test_partial_geometry_survives_broken_mate(self):
         board = case_board()
         move = board.parse_san("Rxf7+")

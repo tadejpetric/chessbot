@@ -525,6 +525,39 @@ The first fit on these positions downgraded `c3` at ply 18 of Carlsen–Brameld 
 
 The 2,400-epoch readout matches all 132 checked positions across the three games. The prior for `d4` at ply 2 remains substantially lower than T1's. The dataloader recorded checks for `master-00003:0` through `:15` on 2026-12-06.
 
+## Carlsen–Fant queen pressure and center exchanges
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 16 | Qf3 | 39.31% | 39.08% |
+| 17 | ...Ba6 | 35.97% | 26.61% |
+| 18 | Ne2 | 34.17% | 33.96% |
+| 19 | ...exf5 | 91.87% | 90.04% |
+| 20 | Qg3 | 69.04% | 68.88% |
+| 21 | ...Kf8 | 70.83% | 71.67% |
+| 22 | Bg5 | 36.52% | 29.27% |
+| 23 | ...cxd4 | 25.98% | 22.93% |
+| 24 | Bg5 | 39.04% | 28.46% |
+| 25 | ...Qe8 | 31.02% | 30.59% |
+| 26 | Bf4 | 31.63% | 30.36% |
+| 27 | ...gxf6 | 91.98% | 90.12% |
+| 28 | Be3 | 52.22% | 52.13% |
+| 29 | ...cxd4 | 46.75% | 24.14% |
+
+At ply 16, `Qf3` escapes the h5 pawn, keeps the f5 knight under attack with the d3 bishop and attacks d5. Moving the f5 knight to e7 flipped the `Qf3`–`Qe2` margin from +0.178 to −0.257. The edited final-block f3 token moved it to −3.035, and the reciprocal restored +2.809. At ply 17, `...Ba6` develops against the d3 bishop. If White takes on a6, `...Nxa6` recaptures. Moving b6 back to b7 closed that diagonal and shifted the `Ba6`–`Qh4` margin from +0.714 to −0.274. The first-block b6 swap moved the clean margin to +0.736, and the reciprocal stayed negative at −0.301.
+
+At ply 18, `Ne2` guards c3 and d4 and keeps the h3 queen's line to the d3 bishop clear. The queen and bishop continue to attack f5. `Nf3` would cut the line. Moving the queen to g4 flipped the `Ne2`–`Nf3` margin from +0.338 to −0.275. The edited final-block e2 token moved it to −1.171, and the reciprocal restored +0.561. At ply 19, `...exf5` opens the c8 bishop's diagonal, so `Qxf5` can be met by `...Bxf5`. Removing the bishop reduced the capture's margin against `...cxd4` from +5.566 to +2.072. The edited first-block c8 token moved the clean margin to +2.151, and the reciprocal recovered +5.528.
+
+At ply 20, `Qg3` threatens g7 and guards e5. Removing e5 flipped the `Qg3`–`Ne2` margin from +1.564 to −1.763. Its edited first-block token moved the margin to −1.409, and the reciprocal restored +1.507. At ply 21, `...Kf8` covers g7 and keeps the king off the g-file. Moving the threatening queen to f3 lowered the `Kf8` logit from +1.910 to −3.016. The edited final-block f8 token flipped the `Kf8`–`g6` margin from +1.862 to −2.481. The reciprocal restored +4.683.
+
+At plies 22 and 24, `Bg5` develops with an attack on the queen and the g3 queen can recapture if Black takes the bishop. Moving White's queen to h3 flipped the margins against the clean runners-up from +0.323 and +1.138 to −1.473 and −0.014. At ply 22, the edited final-block g5 token flipped the clean margin to −4.005, and the reciprocal restored +1.000. At ply 25, `...Qe8` sidesteps that bishop and pins the e5 pawn to the king. Moving the g5 bishop back to c1 displaced `...Qe8`, and the edited final-block e8 token flipped its margin against `...Qc7` from +0.045 to −0.901. The reciprocal restored +1.213.
+
+At plies 23 and 29, `...cxd4` takes the central pawn and `cxd4` by White's forward doubled pawn leaves c2 on a half-open file. At ply 23, LC0 ranked the capture 0.003 logits ahead of `...Nc6`. Removing c3 flipped that margin to −1.024. Its first-block swap moved the clean margin to −0.856, and the reciprocal stayed slightly negative at −0.112. At ply 29, the same removal kept the capture first. Moving the e3 bishop to f4 flipped the `cxd4`–`Kf7` margin from +0.596 to −0.835. The final-block d4 swap moved the clean margin to −0.324, and the reciprocal restored +0.206. The doubled-pawn rule accounts for one contribution to the choice.
+
+At ply 26, `Bf4` escapes the f6 pawn and guards e5, which the same pawn attacks. `Be3` guards d4 instead. Removing e5 flipped the `Bf4`–`Be3` margin from +0.058 to −1.482. The edited first-block e5 swap moved the margin to −1.345, and the reciprocal recovered +0.023. At ply 27, `...gxf6` removes the intruding pawn and the queen can retake if White plays `Bxf6`. Moving the g3 queen to h3 reduced the `gxf6`–`Qe8+` margin from +4.551 to +2.971. At ply 28, after e5 has disappeared, `Be3` defends d4 under queen cover. Removing d4 flipped the `Be3`–`Bf4` margin from +0.892 to −0.282. Its first-block swap moved the clean margin to −0.431, and the reciprocal restored +0.954.
+
+All fourteen disagreements entered the 2,400-epoch queue fit. The fitted readout matches all 146 checked positions across the three games. At ply 17, the doubled-pawn break bonus defers to the immediate pressure on f5. At ply 26, the bishop retreat can distinguish addressing the advanced pawn attacked by f6 from covering d4 while e5 stays under attack. The dataloader recorded checks for `master-00003:16` through `:29` on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -586,7 +619,11 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00003:5 --locator master-00003:6 --locator master-00003:7 \
   --locator master-00003:8 --locator master-00003:9 --locator master-00003:11 \
   --locator master-00003:12 --locator master-00003:13 --locator master-00003:14 \
-  --locator master-00003:15
+  --locator master-00003:15 --locator master-00003:16 --locator master-00003:17 \
+  --locator master-00003:18 --locator master-00003:19 --locator master-00003:20 \
+  --locator master-00003:21 --locator master-00003:22 --locator master-00003:23 \
+  --locator master-00003:24 --locator master-00003:25 --locator master-00003:26 \
+  --locator master-00003:27 --locator master-00003:28 --locator master-00003:29
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400
 ```
 
