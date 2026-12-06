@@ -176,3 +176,49 @@ def pawn_reinforces_attacked_center(context):
                                   ("support", move.to_square)),
                         lines=((move, *line),),
                     )
+
+
+def bishop_develops_against_center_pressure(context):
+    board = context.board
+    color = board.turn
+    home_rank = chess.BB_RANK_1 if color else chess.BB_RANK_8
+    bishops = board.pieces_mask(chess.BISHOP, color) & home_rank
+    central_pawns = board.pieces_mask(chess.PAWN, color) & CENTER
+    pressing_knights = chess.SquareSet(knight for knight in board.pieces(chess.KNIGHT, not color)
+                                      if chess.BB_KNIGHT_ATTACKS[knight] & central_pawns)
+    king = board.king(not color)
+    if not pressing_knights:
+        return
+    for move in board.generate_legal_moves(from_mask=bishops):
+        if board.is_capture(move):
+            continue
+        child = context.child(move)
+        new_attacks = child.attacks(move.to_square) - board.attacks(move.from_square)
+        for knight in new_attacks & pressing_knights:
+            facts = ("The bishop leaves its back rank and attacks a knight that threatens a friendly central pawn.",)
+            if (king is not None and child.is_pinned(not color, knight)
+                    and chess.between(move.to_square, king) & chess.BB_SQUARES[knight]):
+                facts += ("The knight is pinned to its king.",)
+            yield Explanation(
+                move, "bishop_develops_against_center_pressure", facts,
+                bindings=(("bishop", move.to_square), ("knight", knight),
+                          ("central_pawn", chess.lsb(chess.BB_KNIGHT_ATTACKS[knight] & central_pawns))),
+                lines=((move,),),
+            )
+
+
+def castles_behind_pawn_shelter(context):
+    board = context.board
+    color = board.turn
+    shelter_ranks = (chess.BB_RANK_2 | chess.BB_RANK_3) if color else (chess.BB_RANK_6 | chess.BB_RANK_7)
+    shelter = board.pieces_mask(chess.PAWN, color) & shelter_ranks
+    for move in board.generate_castling_moves():
+        king = context.child(move).king(color)
+        file = chess.square_file(king)
+        if all(shelter & chess.BB_FILES[nearby] for nearby in range(file - 1, file + 2)):
+            yield Explanation(
+                move, "castles_behind_pawn_shelter",
+                ("Castling brings the king behind nearby friendly pawns on its file and both adjoining files.",),
+                bindings=(("king", king),),
+                lines=((move,),),
+            )

@@ -28,10 +28,14 @@ RULES = (
     When(can_fork_queen, (material.royal_knight_forks,)),
     material.captures_against_pinned_defenders,
     material.knight_covers_bishop_retreat,
+    material.bishop_retreat_preserves_pawn_recaptures,
+    material.unrecapturable_piece_capture,
     opening.supported_center_pawn_advance,
     opening.flank_pawn_contests_center,
     opening.flank_pawn_challenges_occupied_center,
     opening.pawn_reinforces_attacked_center,
+    opening.bishop_develops_against_center_pressure,
+    opening.castles_behind_pawn_shelter,
 )
 
 

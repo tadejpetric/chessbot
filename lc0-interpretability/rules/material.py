@@ -88,6 +88,60 @@ def knight_covers_bishop_retreat(context):
         )
 
 
+def bishop_retreat_preserves_pawn_recaptures(context):
+    board = context.board
+    color = board.turn
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
+    enemy_queen = board.pieces_mask(chess.QUEEN, not color)
+    pawns = board.pieces_mask(chess.PAWN, color)
+    for exchange in board.generate_legal_captures(from_mask=bishops, to_mask=enemy_bishops):
+        source = exchange.from_square
+        if not board.attackers_mask(color, source) & pawns:
+            continue
+        queen_recapture = next(context.child(exchange).generate_legal_captures(
+            from_mask=enemy_queen, to_mask=chess.BB_SQUARES[exchange.to_square]
+        ), None)
+        if queen_recapture is None:
+            continue
+
+        for retreat in board.generate_legal_moves(from_mask=chess.BB_SQUARES[source]):
+            if board.is_capture(retreat):
+                continue
+            child = context.child(retreat)
+            take = chess.Move(exchange.to_square, retreat.to_square)
+            if not child.is_legal(take):
+                continue
+            recaptures = tuple(play(child, take).generate_legal_captures(
+                from_mask=pawns, to_mask=chess.BB_SQUARES[retreat.to_square]
+            ))
+            if len(recaptures) < 2:
+                continue
+            yield Explanation(
+                retreat, "bishop_retreat_preserves_pawn_recaptures",
+                ("The bishop can retreat and still allow an exchange backed by either of two pawns.",
+                 "Taking the opposing bishop immediately would let the opposing queen recapture."),
+                bindings=(("bishop", source), ("retreat", retreat.to_square),
+                          ("opposing_bishop", exchange.to_square), ("queen", queen_recapture.from_square)),
+                lines=tuple((retreat, take, reply) for reply in recaptures)
+                       + ((exchange, queen_recapture),),
+            )
+
+
+def unrecapturable_piece_capture(context):
+    board = context.board
+    enemy_pieces = board.occupied_co[not board.turn] & ~board.pawns
+    for move in board.generate_legal_captures(to_mask=enemy_pieces):
+        child = context.child(move)
+        if not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+            yield Explanation(
+                move, "unrecapturable_piece_capture",
+                ("The move captures a piece and allows no immediate legal recapture.",),
+                bindings=(("captured_piece", move.to_square),),
+                lines=((move,),),
+            )
+
+
 # Tested-by: test_reasoning.MechanicsTests.test_absolute_pin_distinguishes_geometry_from_legal_recapture
 def captures_against_pinned_defenders(context):
     board = context.board

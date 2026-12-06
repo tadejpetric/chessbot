@@ -38,8 +38,11 @@ for match in analysis.matches:
 | Flank pawn challenges an occupied center | [opening.py](rules/opening.py) | [After the central pawns meet](#after-the-central-pawns-meet) |
 | Pawn reinforces an attacked center | [opening.py](rules/opening.py) | [Reinforcing d5 and attacking the bishop](#reinforcing-d5-and-attacking-the-bishop) |
 | Knight covers a bishop retreat | [material.py](rules/material.py) | [Reinforcing d5 and attacking the bishop](#reinforcing-d5-and-attacking-the-bishop) |
+| Bishop exchange, safe capture, development, and castling | [material.py](rules/material.py) · [opening.py](rules/opening.py) | [Bishop exchange and castling](#bishop-exchange-and-castling) |
 
 ## First queue sample
+
+Python priors in each queue report come from the fit at the time of that check. Subsequent fits can change those priors.
 
 `dataloader.py next` returned `master-00001:0`, the starting position. The game move is `d2d4`. Native LC0 `policyhead` and the instrumented T1 forward pass independently ranked it first. The T1 policy assigned 23.78% to `d4` and 19.58% to `Nf3`. The seven-case Python readout assigned 5% to every legal move.
 
@@ -127,6 +130,28 @@ On plies 8 and 10, the knight attacks the bishop on f5 after `Nh4` and still att
 
 The dataloader recorded checks for plies 7 through 10 on 2026-12-06.
 
+## Bishop exchange and castling
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 11 | ...Bg6 | 71.84% | 10.53% |
+| 12 | Qxd3 | 92.18% | 32.97% |
+| 13 | ...Bb4 | 18.84% | 6.93% |
+| 14 | O-O | 43.48% | 19.65% |
+| 15 | ...Bb4 | 27.72% | 6.74% |
+| 16 | O-O | 42.51% | 19.27% |
+| 17 | ...O-O | 41.82% | 18.91% |
+
+At ply 11, `...Bg6` preserves two legal pawn recaptures after `Bxg6`, while `...Bxd3` allows `Qxd3`. Advancing the h7 pawn to h6 changed the T1 `Bg6`–`Bxd3` margin from +2.046 to −5.653. Removing f7 or the white queen also reversed the margin, to −3.623 and −3.491. The a7→a6 control preserved the preference. Swapping the h7 token after block 1 moved the clean margin to −3.802, and the reciprocal swap restored it to +2.342. The Python rule verifies the two pawn recaptures and the alternative queen recapture.
+
+At ply 12, T1 chose `Qxd3` with the game history and with FEN-only history fill. Moving the black knight from f6 to e5 enabled `...Nxd3+` and changed the `Qxd3`–`cxd5` margin from +5.730 to −2.174. Moving the same knight to h5 preserved the preference at +5.119. Swapping the e5 token after block 1 moved the clean margin to −1.161, and the reciprocal swap restored it to +4.661. Removing the bishop led to the quiet `Qd3` at a lower logit. The new capture rule recognizes an immediate gain of a piece with no legal recapture on its square.
+
+At plies 13 and 15, `...Bb4` develops the bishop against the c3 knight, which attacks d5. Moving d5 back to d6 lowered the `Bb4` logit from 0.984 to −1.719 and from 1.287 to 0.563. On both boards T1 then chose the pawn advance to d5. Removing the c3 knight also displaced `Bb4`. Swapping the final b4 token from that edit into the clean run reversed the clean margin against the original runner-up at both plies. Moving the king off the pin line alone left `Bb4` first on both boards. The Python rule uses pressure on the knight that attacks the central pawn and records the pin when present.
+
+At plies 14, 16, and 17, removing the h-pawn displaced castling as the first choice, while removing the a-pawn preserved it. Moving the h-pawn forward one rank also preserved it. The h-pawn removal changed the castling logit from 1.693 to 0.870, from 1.590 to 0.208, and from 1.774 to −1.458. Swapping the final castling destination token in LC0's king-to-rook indexing into the clean run changed those logits to 0.784, −0.038, and −1.023. The reciprocal substitutions recovered 1.858, 1.767, and 1.675. The Python rule checks that castling is legal and that friendly pawns on the destination king's file and both neighboring files are within the first two pawn ranks.
+
+The readout matches the top move on all seven roots. Its priors for the selected moves remain below the T1 priors shown here. The dataloader recorded checks for plies 11 through 17 on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -152,7 +177,10 @@ Add the investigated queue roots that needed a correction to reproduce the queue
 python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positions/master-games.pgn \
   --locator master-00001:0 --locator master-00001:2 --locator master-00001:4 \
   --locator master-00001:5 --locator master-00001:6 --locator master-00001:7 \
-  --locator master-00001:8 --locator master-00001:9 --locator master-00001:10
+  --locator master-00001:8 --locator master-00001:9 --locator master-00001:10 \
+  --locator master-00001:11 --locator master-00001:12 --locator master-00001:13 \
+  --locator master-00001:14 --locator master-00001:15 --locator master-00001:16 \
+  --locator master-00001:17
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json
 ```
 
