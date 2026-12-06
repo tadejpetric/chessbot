@@ -41,6 +41,7 @@ for match in analysis.matches:
 | Bishop exchange, safe capture, development, and castling | [material.py](rules/material.py) · [opening.py](rules/opening.py) | [Bishop exchange and castling](#bishop-exchange-and-castling) |
 | Fianchetto, central pawn break, and rook deployment | [opening.py](rules/opening.py) · [mates.py](rules/mates.py) | [After both sides castle](#after-both-sides-castle) |
 | Relative pin and the central pawn exchange | [material.py](rules/material.py) · [opening.py](rules/opening.py) | [The center opens](#the-center-opens) |
+| Recapture geometry, queen retreats, and rook exchanges | [material.py](rules/material.py) · [opening.py](rules/opening.py) | [Exchanges on the d-file](#exchanges-on-the-d-file) |
 
 ## First queue sample
 
@@ -193,6 +194,34 @@ At ply 26, T1 favored `Ne4` over `Qc2` by +0.119 logits. The knight blocks the e
 
 After refining the two pawn-pressure conditions, the 400-epoch fit ranked all 32 fitting roots correctly. At 100 epochs it still ranked the rook move first at plies 23 and 25. Mean policy KL on the fitting roots fell from 0.571 to 0.498. The dataloader recorded checks for plies 23 through 26 on 2026-12-06.
 
+## Exchanges on the d-file
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 27 | ...Nxe5 | 86.37% | 75.65% |
+| 28 | Qe2 | 48.75% | 65.14% |
+| 29 | ...Bxe5 | 54.91% | 56.19% |
+| 30 | Qc2 | 64.69% | 44.00% |
+| 31 | ...Qb4 | 42.26% | 34.37% |
+| 32 | Rxd1 | 71.91% | 70.16% |
+| 33 | ...Rd8 | 35.42% | 33.04% |
+
+At ply 27, `...Nxe5` opens the d8 rook's line to its bishop on d6. Moving the rook to c8 changed the T1 `Nxe5`–`Bxe5` margin from +2.528 to −3.020. The edited first-block d8 token alone moved the clean margin to −0.847, and its reciprocal restored it to +2.157. Moving the white queen off d3 removed the attack on it after `...Nxe5` but left the knight capture first at a +2.017 margin. The Python rule verifies the newly opened rook support.
+
+At ply 28, `Qe2` retreats from the attacking knight, guards the f3 knight, and clears the d-file while staying behind e3. Moving the e3 pawn to h3 changed the `Qe2`–`Nxe5` margin from +0.729 to −1.305. Moving the pawn one rank forward preserved `Qe2`. Removing the attacking e5 knight made `Qc2` first. The Python readout ranks `Qe2` first using the retreat and guard conditions. It gives less than 1% to `Nxe5`, which T1 ranks second at 23.51%.
+
+At ply 29, both `...Bxe5` and `...Qxe5` take a knight without an immediate recapture. T1 favored the bishop by only +0.390 logits. Replacing the knight with a pawn flipped the preference at −0.530, and replacing it with a bishop preserved a +0.375 margin. Moving h2 to h3 also flipped the preference narrowly. The readout adds a preference for a safe minor-piece capture of a minor piece when the queen could make the same capture. The controls show that this preference is sensitive to position.
+
+At ply 30, `Qc2` gives cover to c3 and clears the d-file. Removing the c3 knight reduced the `Qc2` logit from +2.184 to −0.042 and made `Qa3` first. The resulting final c2 token changed the clean `Qc2`–`Qe2` margin from +1.577 to −0.733, and the reciprocal swap restored it to +2.241. Removing the opposing d8 rook also displaced `Qc2`. The Python rule uses the same contested-file and knight-guard conditions as at ply 28.
+
+At ply 31, `...Qb4` attacks both the c3 knight already under attack from e5 and the bishop on b2 that it screens. Removing either target or Black's bishop displaced `...Qb4`. Removing c3 flipped its margin against `...Rfe8` from +1.296 to −3.841. Swapping the first-block c3 token into the clean run moved it to −3.835, and the reciprocal swap restored it to +1.306.
+
+At ply 32, `Rxd1` keeps the c3 knight on the diagonal between the e5 and b2 bishops. `Nxd1` releases that attack. Removing b2 changed the `Rxd1`–`Nxd1` margin from +1.370 to −1.383. The b2 token after block 1 moved the clean margin to −1.370, and the reciprocal restored it to +1.476. The Python rule verifies the two captures and the newly exposed bishop after the knight move. The updated readout still ties `Nxd1` and `Qxd1` for second.
+
+At ply 33, the new double-attack rule initially displaced the earlier correct `...Rd8` prediction. The rook has a clear line to the opposing rook on d1, a condition distinct from occupying a blocked file. Moving the f6 knight to d7 lowered the `...Rd8` logit from +1.898 to +1.020 and made `...Nb6` first. Moving the same knight to h5 kept `...Rd8` first. Swapping the final d8 token from the d7 edit changed the clean `Rd8`–`Qb4` margin from +0.418 to −0.372. The added open-file preference restored the correct top move.
+
+The dataloader recorded checks for plies 27 through 33 on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -224,7 +253,9 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00001:17 --locator master-00001:18 --locator master-00001:19 \
   --locator master-00001:20 --locator master-00001:21 --locator master-00001:22 \
   --locator master-00001:23 --locator master-00001:24 --locator master-00001:25 \
-  --locator master-00001:26
+  --locator master-00001:26 --locator master-00001:27 --locator master-00001:28 \
+  --locator master-00001:29 --locator master-00001:30 --locator master-00001:31 \
+  --locator master-00001:32 --locator master-00001:33
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 400
 ```
 

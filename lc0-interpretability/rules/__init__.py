@@ -30,6 +30,8 @@ RULES = (
     material.knight_covers_bishop_retreat,
     material.bishop_retreat_preserves_pawn_recaptures,
     material.unrecapturable_piece_capture,
+    material.knight_capture_unblocks_rook_support,
+    material.queen_adds_pressure_to_screened_bishop,
     material.bishop_pins_knight_pressuring_center_to_rook,
     material.supported_knight_attacks_bishop_in_center,
     opening.supported_center_pawn_advance,
@@ -43,6 +45,7 @@ RULES = (
     opening.pawn_capture_forms_central_pair,
     opening.pawn_break_supported_by_bishop_and_queen,
     opening.rooks_on_central_files,
+    opening.queen_retreats_from_contested_file,
 )
 
 

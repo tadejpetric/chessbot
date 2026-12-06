@@ -131,15 +131,107 @@ def bishop_retreat_preserves_pawn_recaptures(context):
 def unrecapturable_piece_capture(context):
     board = context.board
     enemy_pieces = board.occupied_co[not board.turn] & ~board.pawns
+    captures = []
+    queen_targets = set()
+    knight_captures = {}
     for move in board.generate_legal_captures(to_mask=enemy_pieces):
         child = context.child(move)
         if not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+            mover = board.piece_type_at(move.from_square)
+            captures.append((move, mover))
+            if mover == chess.QUEEN:
+                queen_targets.add(move.to_square)
+            if mover == chess.KNIGHT:
+                knight_captures.setdefault(move.to_square, []).append(move)
+    for move, mover in captures:
+        yield Explanation(
+            move, "unrecapturable_piece_capture",
+            ("The move captures a piece and allows no immediate legal recapture.",),
+            bindings=(("captured_piece", move.to_square),),
+            lines=((move,),),
+        )
+        if (mover in (chess.KNIGHT, chess.BISHOP) and move.to_square in queen_targets
+                and board.piece_type_at(move.to_square) in (chess.KNIGHT, chess.BISHOP)):
             yield Explanation(
-                move, "unrecapturable_piece_capture",
-                ("The move captures a piece and allows no immediate legal recapture.",),
+                move, "minor_piece_takes_minor_without_using_queen",
+                ("A minor piece can make the safe capture and keep the queen on its square.",),
                 bindings=(("captured_piece", move.to_square),),
                 lines=((move,),),
             )
+        if mover == chess.ROOK and move.to_square in knight_captures:
+            bishops = board.pieces_mask(chess.BISHOP, board.turn)
+            enemy_bishops = board.pieces_mask(chess.BISHOP, not board.turn)
+            for other in knight_captures[move.to_square]:
+                alternative = context.child(other)
+                for attacker in chess.scan_forward(enemy_bishops & alternative.bishops):
+                    exposed = (alternative.attacks(attacker) - board.attacks(attacker)) & bishops
+                    if exposed:
+                        yield Explanation(
+                            move, "rook_capture_keeps_knight_on_bishop_diagonal",
+                            ("The rook can take safely and keep the knight screening a friendly bishop.",
+                             "The knight capture would open an opposing bishop's attack on that bishop."),
+                            bindings=(("rook", move.to_square), ("knight", other.from_square),
+                                      ("attacking_bishop", attacker), ("screened_bishop", min(exposed))),
+                            lines=((move,), (other,)),
+                        )
+
+
+def queen_adds_pressure_to_screened_bishop(context):
+    board = context.board
+    color = board.turn
+    queens = board.pieces_mask(chess.QUEEN, color)
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    knights = board.pieces_mask(chess.KNIGHT, not color)
+    enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
+    if not queens or not bishops or not knights or not enemy_bishops:
+        return
+    for move in board.generate_legal_moves(from_mask=queens):
+        if board.is_capture(move):
+            continue
+        child = context.child(move)
+        queen_attacks = child.attacks_mask(move.to_square)
+        if not (queen_attacks & knights and queen_attacks & enemy_bishops):
+            continue
+        if any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+            continue
+        for bishop in chess.scan_forward(bishops):
+            attacked_knights = child.attacks_mask(bishop) & queen_attacks & knights
+            for target in chess.scan_forward(queen_attacks & enemy_bishops):
+                screen = chess.between(bishop, target) & child.occupied
+                if screen.bit_count() == 1 and screen & attacked_knights:
+                    knight = chess.lsb(screen)
+                    yield Explanation(
+                        move, "queen_adds_pressure_to_screened_bishop",
+                        ("The queen attacks both the knight already under bishop attack and the bishop it screens.",),
+                        bindings=(("queen", move.to_square), ("knight", knight),
+                                  ("target_bishop", target), ("attacking_bishop", bishop)),
+                        lines=((move,),),
+                    )
+
+
+def knight_capture_unblocks_rook_support(context):
+    board = context.board
+    color = board.turn
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    rooks = board.pieces_mask(chess.ROOK, color)
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    if not rooks or not bishops:
+        return
+    for capture in board.generate_legal_captures(from_mask=knights, to_mask=enemy_pawns):
+        source_file = chess.BB_FILES[chess.square_file(capture.from_square)]
+        for rook in chess.scan_forward(rooks & source_file):
+            if capture.from_square not in board.attacks(rook):
+                continue
+            child = context.child(capture)
+            newly_defended = child.attacks(rook) - board.attacks(rook)
+            for bishop in newly_defended & bishops & source_file:
+                yield Explanation(
+                    capture, "knight_capture_unblocks_rook_support",
+                    ("The knight takes a pawn and opens its rook's line of support to a bishop.",),
+                    bindings=(("knight", capture.to_square), ("rook", rook), ("bishop", bishop)),
+                    lines=((capture,),),
+                )
 
 
 def bishop_pins_knight_pressuring_center_to_rook(context):

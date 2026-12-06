@@ -387,3 +387,59 @@ def rooks_on_central_files(context):
                 bindings=(("rook", landing), ("opposing_rook", chess.lsb(opposing_rooks))),
                 lines=((move,),),
             )
+            direct_targets = child.attacks_mask(landing) & opposing_rooks
+            if direct_targets:
+                yield Explanation(
+                    move, "rook_attacks_opposing_rook_on_central_file",
+                    ("The rook's line to the opposing rook on the central file is clear.",),
+                    bindings=(("rook", landing), ("opposing_rook", chess.lsb(direct_targets))),
+                    lines=((move,),),
+                )
+
+
+def queen_retreats_from_contested_file(context):
+    board = context.board
+    color = board.turn
+    queens = board.pieces_mask(chess.QUEEN, color)
+    rooks = board.pieces_mask(chess.ROOK, color)
+    enemy_rooks = board.pieces_mask(chess.ROOK, not color)
+    if not queens or not rooks or not enemy_rooks:
+        return
+    knights = board.pieces(chess.KNIGHT, color)
+    attacked_knights = chess.SquareSet(square for square in knights if board.attackers_mask(not color, square))
+    home_pawns = chess.BB_RANK_2 if color else chess.BB_RANK_7
+    advanced_pawns = board.pieces_mask(chess.PAWN, color) & ~home_pawns
+    for move in board.generate_legal_moves(from_mask=queens):
+        if board.is_capture(move):
+            continue
+        source, landing = move.from_square, move.to_square
+        source_file = chess.BB_FILES[chess.square_file(source)]
+        rearward = chess.square_rank(landing) < chess.square_rank(source) if color else (
+            chess.square_rank(landing) > chess.square_rank(source)
+        )
+        if not rearward or chess.BB_SQUARES[landing] & source_file:
+            continue
+        if not (enemy_rooks & source_file and board.attackers_mask(color, source) & rooks & source_file):
+            continue
+        child = context.child(move)
+        if any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[landing])):
+            continue
+        attacks = child.attacks(landing)
+        for knight in attacks & attacked_knights:
+            yield Explanation(
+                move, "queen_clears_rook_file_and_guards_attacked_knight",
+                ("The queen steps off the rook's contested file and gives cover to an attacked knight.",),
+                bindings=(("queen", landing), ("knight", knight)),
+                lines=((move,),),
+            )
+        if board.attackers_mask(not color, source):
+            landing_file = chess.BB_FILES[chess.square_file(landing)]
+            for pawn in attacks & advanced_pawns & landing_file:
+                if (pawn > landing) != color:
+                    continue
+                yield Explanation(
+                    move, "attacked_queen_clears_rook_file_behind_pawn",
+                    ("The threatened queen clears the rook's contested file and retreats behind an advanced pawn.",),
+                    bindings=(("queen", landing), ("pawn", pawn)),
+                    lines=((move,),),
+                )
