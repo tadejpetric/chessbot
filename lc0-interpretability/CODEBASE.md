@@ -45,6 +45,7 @@ for match in analysis.matches:
 | Restricting a knight and trading the last bishops | [opening.py](rules/opening.py) · [material.py](rules/material.py) | [The final exchanges](#the-final-exchanges) |
 | King activity in the minor-piece endgame | [endgame.py](rules/endgame.py) | [King activity](#king-activity) |
 | Central pawn contact and pawn attacks on knights | [opening.py](rules/opening.py) | [Carlsen–Brameld opening](#carlsenbrameld-opening) |
+| Bishop pins, pawn-supported development, and bishop retreats | [opening.py](rules/opening.py) · [material.py](rules/material.py) | [Carlsen–Brameld development](#carlsenbrameld-development) |
 
 ## First queue sample
 
@@ -296,6 +297,34 @@ At ply 7, `...dxe5` removes the advanced pawn despite the possibility of a recap
 
 The dataloader recorded checks for `master-00002:0` through `:8` on 2026-12-06.
 
+## Carlsen–Brameld development
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 9 | ...e6 | 75.66% | 71.48% |
+| 10 | h3 | 47.44% | 43.26% |
+| 11 | ...dxe5 | 43.73% | 36.32% |
+| 12 | Be2 | 54.02% | 51.62% |
+| 13 | ...Nc6 | 59.75% | 44.75% |
+| 14 | exd6 | 29.39% | 28.97% |
+| 15 | ...Bf5 | 44.76% | 37.97% |
+| 16 | exd6 | 27.83% | 27.86% |
+| 17 | ...Nc6 | 42.74% | 34.54% |
+
+At ply 9, `...e6` allows `Bxd5 exd5` and opens the f8 bishop's diagonal. Removing f8 changed T1's `e6`–`dxe5` margin from +1.944 to −0.724. Its edited first-block token moved the clean margin to −0.679, and the reciprocal swap restored +1.634. Moving the bishop to h6 also flipped the margin. Adding a c6 pawn as another defender of d5 reduced the margin to +0.287. These outcomes support both the defensive and development terms, which the rule verifies on the same move.
+
+At ply 10, `h3` challenges the bishop pin on the f3 knight while castling is available. Moving the bishop from g4 to h5 kept its diagonal toward f3 but put it outside the pawn's attack. The `h3`–`O-O` margin changed from +1.417 to −2.789. The edited first-block g4 token moved the clean margin to −1.667, and the reciprocal swap restored +1.301. Moving the queen from d1 to d2 also reversed the preference. The rule checks the pin geometry and pawn support for the advance. Requiring that castling be available preserves the earlier `c4` preference while the f1 bishop is still home.
+
+At ply 12, `Be2` evades the b6 knight and defends f3 along the attacking bishop's diagonal. Moving the knight to d7 lowered the `Be2` logit from +2.243 to −0.441 and made `h3` first. Moving the knight to a5 kept its attack on c4 and preserved `Be2`. Removing the g4 bishop reversed the `Be2`–`Bb5+` margin from +0.725 to −0.337. Swapping the first-block g4 token moved the clean margin to −0.383, and the reciprocal recovered +0.754.
+
+At plies 13 and 17, `...Nc6` adds an attack on e5 while a bishop attacks its f3 knight defender. Removing f3 made `...Bxe2` first on both boards. Removing the attacking bishop lowered the `Nc6` logits from +2.014 and +1.850 to +0.527 and +0.363. At ply 17, removing e5 changed the `Nc6`–`O-O` margin from +0.455 to −0.588. Its first-block token moved the clean margin to −0.708, and the reciprocal recovered +0.530. The rule also checks for an unresolved bishop attack on a friendly central knight. Restoring c4 and d5 at ply 13 as in ply 11 made `...dxe5` first again. The existing capture rule already matched ply 11, so that root stayed out of the fit.
+
+At plies 14 and 16, `exd6` offers a recapture to the adjacent e7 bishop. Moving that bishop back to f8 leaves a longer legal recapture but displaced `exd6` on both boards. The capture logits fell from +1.439 and +1.297 to +0.756 and +0.586. Removing the d6 pawn dropped both logits below −3.2. The rule matches the advance's liquidation when the opposing bishop can recapture from an adjacent square.
+
+At ply 15, `...Bf5` escapes the h3 pawn and counterattacks it. T1's lead over `...Bh5` was +0.046 logits. Moving the e5 pawn back to e4 made f5 capturable by that pawn and dropped the margin to −5.906. The final f5 token from that edit moved the clean margin to −5.576. The rule checks that the retreat can attack the chasing pawn without an immediate capture of the bishop. The updated readout gives the rival `...Bh5` 0.50% against T1's 42.74%.
+
+The dataloader recorded checks for `master-00002:9` through `:17` on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -334,7 +363,10 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00001:41 --locator master-00001:42 --locator master-00001:43 \
   --locator master-00001:44 --locator master-00001:45 \
   --locator master-00002:1 --locator master-00002:2 --locator master-00002:3 \
-  --locator master-00002:4 --locator master-00002:5 --locator master-00002:7
+  --locator master-00002:4 --locator master-00002:5 --locator master-00002:7 \
+  --locator master-00002:9 --locator master-00002:10 --locator master-00002:12 \
+  --locator master-00002:13 --locator master-00002:14 --locator master-00002:15 \
+  --locator master-00002:16 --locator master-00002:17
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 800
 ```
 

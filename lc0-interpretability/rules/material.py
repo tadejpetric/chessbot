@@ -128,6 +128,55 @@ def bishop_retreat_preserves_pawn_recaptures(context):
             )
 
 
+def bishop_retreat_guards_knight_against_bishop(context):
+    board = context.board
+    color = board.turn
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    if not knights or not enemy_bishops or not enemy_knights:
+        return
+    for move in board.generate_legal_moves(from_mask=bishops):
+        if board.is_capture(move) or not chess.BB_KNIGHT_ATTACKS[move.from_square] & enemy_knights:
+            continue
+        child = context.child(move)
+        for knight in child.attacks(move.to_square) & knights:
+            for attacker in child.attackers(not color, knight) & enemy_bishops:
+                screen = chess.between(attacker, move.to_square) & child.occupied
+                if screen == chess.BB_SQUARES[knight]:
+                    yield Explanation(
+                        move, "bishop_retreat_guards_knight_against_bishop",
+                        ("The bishop evades a knight attack and backs its own knight against an opposing bishop.",),
+                        bindings=(("bishop", move.to_square), ("knight", knight), ("attacker", attacker)),
+                        lines=((move,),),
+                    )
+
+
+def bishop_retreat_attacks_pawn_that_chased_it(context):
+    board = context.board
+    color = board.turn
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color) & (chess.BB_FILE_A | chess.BB_FILE_H)
+    if not enemy_pawns:
+        return
+    for move in board.generate_legal_moves(from_mask=bishops):
+        attackers = board.attackers_mask(not color, move.from_square) & enemy_pawns
+        if not attackers or board.is_capture(move):
+            continue
+        child = context.child(move)
+        counterattack = child.attacks_mask(move.to_square) & attackers
+        if not counterattack or any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+            continue
+        yield Explanation(
+            move, "bishop_retreat_attacks_pawn_that_chased_it",
+            ("The bishop evades an edge pawn's attack and attacks that pawn from a new square.",
+             "The opponent has no immediate legal capture on the retreat square."),
+            bindings=(("bishop", move.to_square), ("pawn", chess.lsb(counterattack))),
+            lines=((move,),),
+        )
+
+
 def unrecapturable_piece_capture(context):
     board = context.board
     enemy_pieces = board.occupied_co[not board.turn] & ~board.pawns
