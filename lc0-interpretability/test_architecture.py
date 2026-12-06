@@ -167,6 +167,39 @@ class AnalysisTests(unittest.TestCase):
             if played:
                 board.push_uci(played)
 
+    def test_queue_fianchetto_rook_deployment_and_central_break(self):
+        board = chess.Board()
+        for move in ("d2d4 g8f6 g1f3 d7d5 e2e3 c8f5 c2c4 c7c6 b1c3 e7e6 f1d3 f5d3 "
+                     "d1d3 b8d7 b2b3 f8d6 e1g1 e8g8").split():
+            board.push_uci(move)
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        for played, expected, rule, control in (
+            ("c1b2", "c1b2", "developing_bishop_diagonal_reaches_king_shelter", (chess.G8, chess.E8)),
+            ("d8e7", "f8e8", "sheltered_king_rook_centralizes", (chess.F7, None)),
+            ("a1d1", "e3e4", "supported_pawn_break_against_locked_center", (chess.D4, None)),
+            ("a8d8", "f8d8", "rook_opposes_rook_on_central_file", (chess.D1, None)),
+            (None, "e3e4", "supported_pawn_break_against_locked_center", (chess.D3, chess.E2)),
+        ):
+            with self.subTest(ply=board.ply()):
+                analysis = analyze(board)
+                features = Features.from_analysis(analysis)
+                prediction = model.predict((move.uci() for move in analysis.moves), features)
+                self.assertEqual(prediction.best_move, expected)
+                self.assertIn(rule, features.moves[expected])
+                if board.ply() == 18:
+                    refutation = "king_takes_checking_queen_without_immediate_mate"
+                    self.assertIn(refutation, features.moves["d3h7"])
+                    self.assertLess(model.policy[refutation], 0.)
+                edited = board.copy()
+                source, destination = control
+                piece = edited.remove_piece_at(source)
+                if destination is not None:
+                    edited.set_piece_at(destination, piece)
+                self.assertFalse(any(match.rule == rule and match.move.uci() == expected
+                                     for match in analyze(edited).matches))
+            if played:
+                board.push_uci(played)
+
     def test_partial_geometry_survives_broken_mate(self):
         board = case_board()
         move = board.parse_san("Rxf7+")

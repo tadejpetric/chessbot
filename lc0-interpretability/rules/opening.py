@@ -222,3 +222,117 @@ def castles_behind_pawn_shelter(context):
                 bindings=(("king", king),),
                 lines=((move,),),
             )
+
+
+def bishop_develops_behind_flank_pawn(context):
+    board = context.board
+    color = board.turn
+    home_rank = chess.BB_RANK_1 if color else chess.BB_RANK_8
+    pawn_rank = chess.BB_RANK_2 if color else chess.BB_RANK_7
+    flank_files = chess.BB_FILE_B | chess.BB_FILE_G
+    bishops = board.pieces_mask(chess.BISHOP, color) & home_rank
+    pawns = board.pieces_mask(chess.PAWN, color)
+    forward = 8 if color else -8
+    enemy_home = chess.BB_RANK_8 if color else chess.BB_RANK_1
+    enemy_king = board.king(not color)
+    king_pawn = None
+    if enemy_king is not None and chess.BB_SQUARES[enemy_king] & enemy_home:
+        shield_square = enemy_king - forward
+        if board.piece_at(shield_square) == chess.Piece(chess.PAWN, not color):
+            king_pawn = shield_square
+    for move in board.generate_legal_moves(from_mask=bishops, to_mask=pawn_rank & flank_files):
+        if board.is_capture(move):
+            continue
+        landing = move.to_square
+        shield = landing + forward
+        if chess.BB_SQUARES[shield] & pawns and board.attackers_mask(color, shield) & pawns:
+            yield Explanation(
+                move, "bishop_develops_behind_flank_pawn",
+                ("The bishop develops behind an advanced flank pawn that another pawn protects.",),
+                bindings=(("bishop", landing), ("flank_pawn", shield)),
+                lines=((move,),),
+            )
+            if (king_pawn is not None
+                    and abs(chess.square_file(king_pawn) - chess.square_file(landing))
+                    == abs(chess.square_rank(king_pawn) - chess.square_rank(landing))):
+                yield Explanation(
+                    move, "developing_bishop_diagonal_reaches_king_shelter",
+                    ("The bishop's diagonal points toward the pawn in front of the opposing king.",),
+                    bindings=(("bishop", landing), ("king_pawn", king_pawn)),
+                    lines=((move,),),
+                )
+
+
+def supported_pawn_break_against_locked_center(context):
+    board = context.board
+    color = board.turn
+    pawns = board.pieces_mask(chess.PAWN, color)
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    queens = board.pieces_mask(chess.QUEEN, color)
+    if not knights or not queens:
+        return
+    forward = 8 if color else -8
+    for move in board.generate_legal_moves(from_mask=pawns, to_mask=CENTER):
+        landing = move.to_square
+        if landing - move.from_square != forward:
+            continue
+        contested = chess.BB_PAWN_ATTACKS[color][landing] & CENTER & enemy_pawns
+        if not contested:
+            continue
+        child = context.child(move)
+        support = child.attackers(color, landing)
+        if not support & knights:
+            continue
+        for queen in support & queens:
+            if (chess.square_file(queen) == chess.square_file(landing)
+                    or chess.square_rank(queen) == chess.square_rank(landing)):
+                continue
+            for square in chess.scan_forward(contested):
+                if chess.BB_SQUARES[square - forward] & pawns:
+                    yield Explanation(
+                        move, "supported_pawn_break_against_locked_center",
+                        ("The pawn attacks the opposing pawn in a pair of locked central pawns.",
+                         "A knight and a queen on a diagonal both support the advance."),
+                        bindings=(("landing", landing), ("contested_pawn", square),
+                                  ("queen", queen), ("knight", next(iter(support & knights)))),
+                        lines=((move,),),
+                    )
+
+
+def rooks_on_central_files(context):
+    board = context.board
+    color = board.turn
+    home = chess.BB_RANK_1 if color else chess.BB_RANK_8
+    files = chess.BB_FILE_D | chess.BB_FILE_E
+    rooks = board.pieces_mask(chess.ROOK, color) & home
+    enemy_rooks = board.pieces_mask(chess.ROOK, not color)
+    shelter = board.pieces_mask(chess.PAWN, color)
+    queen = board.pieces_mask(chess.QUEEN, color)
+    forward = 8 if color else -8
+    king = board.king(color)
+    if king is None or not chess.BB_SQUARES[king] & home:
+        return
+    for move in board.generate_legal_moves(from_mask=rooks, to_mask=files & home):
+        landing = move.to_square
+        if board.is_capture(move):
+            continue
+        child = context.child(move)
+        if (abs(chess.square_file(move.from_square) - chess.square_file(king)) == 1
+                and chess.BB_SQUARES[move.from_square + forward] & shelter
+                and child.attackers_mask(color, landing) & queen):
+            yield Explanation(
+                move, "sheltered_king_rook_centralizes",
+                ("The rook beside the king moves to a central file under queen support.",
+                 "A friendly pawn remains in front of the rook's old square."),
+                bindings=(("rook", landing), ("shelter_pawn", move.from_square + forward)),
+                lines=((move,),),
+            )
+        opposing_rooks = enemy_rooks & chess.BB_FILES[chess.square_file(landing)]
+        if opposing_rooks:
+            yield Explanation(
+                move, "rook_opposes_rook_on_central_file",
+                ("The rook takes a central file already occupied by an opposing rook.",),
+                bindings=(("rook", landing), ("opposing_rook", chess.lsb(opposing_rooks))),
+                lines=((move,),),
+            )

@@ -36,6 +36,9 @@ RULES = (
     opening.pawn_reinforces_attacked_center,
     opening.bishop_develops_against_center_pressure,
     opening.castles_behind_pawn_shelter,
+    opening.bishop_develops_behind_flank_pawn,
+    opening.supported_pawn_break_against_locked_center,
+    opening.rooks_on_central_files,
 )
 
 

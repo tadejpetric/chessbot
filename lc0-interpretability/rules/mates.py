@@ -70,6 +70,17 @@ def sacrifices_for_mate(context):
             continue
         yield Explanation(move, "checking_heavy_piece_can_be_taken",
                           ("The opponent can capture the piece that moved.",), ((move, acceptance),))
+        king = child.king(child.turn)
+        king_capture = chess.Move(king, move.to_square) if king is not None else None
+        if (board.piece_type_at(move.from_square) == chess.QUEEN
+                and king_capture is not None
+                and child.is_legal(king_capture)
+                and not any(mating_checks(play(child, king_capture)))):
+            yield Explanation(
+                move, "king_takes_checking_queen_without_immediate_mate",
+                ("The opposing king can take the checking queen and survive the next move.",),
+                lines=((move, king_capture),),
+            )
         branches = replies_with_mates(child)
         if branches:
             yield Explanation(
