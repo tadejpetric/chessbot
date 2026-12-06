@@ -27,9 +27,11 @@ RULES = (
     When(in_check, (defense.only_safe_evasion,)),
     When(can_fork_queen, (material.royal_knight_forks,)),
     material.captures_against_pinned_defenders,
+    material.knight_covers_bishop_retreat,
     opening.supported_center_pawn_advance,
     opening.flank_pawn_contests_center,
     opening.flank_pawn_challenges_occupied_center,
+    opening.pawn_reinforces_attacked_center,
 )
 
 

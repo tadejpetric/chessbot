@@ -2,8 +2,9 @@
 
 import chess
 
-from .core import Explanation
+from .core import Context, Explanation
 from .geometry import play
+from .material import knight_bishop_retreat_lines
 
 
 CENTER = chess.BB_D4 | chess.BB_E4 | chess.BB_D5 | chess.BB_E5
@@ -122,3 +123,56 @@ def flank_pawn_challenges_occupied_center(context):
                  "An opposing pawn outside the center cannot immediately capture the advancing pawn."),
                 bindings=(("flank_landing", landing), ("contested_square", square)),
             )
+
+
+def pawn_reinforces_attacked_center(context):
+    board = context.board
+    color = board.turn
+    pawns = board.pieces_mask(chess.PAWN, color)
+    central_pawns = pawns & CENTER
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    if not central_pawns or not enemy_pawns:
+        return
+    forward = 8 if color else -8
+    reinforcements = []
+    for move in board.generate_legal_moves(from_mask=pawns):
+        if move.to_square - move.from_square != forward:
+            continue
+        attacked = chess.BB_PAWN_ATTACKS[color][move.to_square] & central_pawns
+        if not attacked:
+            continue
+        child = context.child(move)
+        for capture in child.generate_legal_captures(from_mask=enemy_pawns, to_mask=attacked):
+            recapture = chess.Move(move.to_square, capture.to_square)
+            if not play(child, capture).is_legal(recapture):
+                continue
+            reinforcements.append((move, capture, recapture))
+            yield Explanation(
+                move, "pawn_reinforces_attacked_center",
+                ("The advancing pawn can recapture if an opposing pawn takes the friendly central pawn.",),
+                bindings=(("support", move.to_square), ("center", capture.to_square),
+                          ("attacking_pawn", capture.from_square)),
+                lines=((move, capture, recapture),),
+            )
+
+    for move, capture, _ in reinforcements:
+        alternatives = {
+            alternative.to_square for alternative, attack, _ in reinforcements
+            if alternative != move and attack.to_square == capture.to_square
+        }
+        if not alternatives:
+            continue
+        child = context.child(move)
+        for line in knight_bishop_retreat_lines(Context(child)):
+            bishop = line[1].from_square
+            for square in child.attacks(bishop) & alternatives:
+                behind_bishop = (chess.square_rank(square) - chess.square_rank(bishop)) * forward < 0
+                if behind_bishop:
+                    yield Explanation(
+                        move, "pawn_support_preserves_bishop_retreat",
+                        ("This pawn advance supports the center and leaves a backward diagonal open for the bishop.",
+                         "The other supporting pawn advance would occupy that diagonal as a knight can attack the bishop."),
+                        bindings=(("bishop", bishop), ("open_retreat", square),
+                                  ("support", move.to_square)),
+                        lines=((move, *line),),
+                    )

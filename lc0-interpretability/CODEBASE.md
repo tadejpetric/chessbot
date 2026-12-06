@@ -36,6 +36,8 @@ for match in analysis.matches:
 | Supported central pawn advance that frees a bishop | [opening.py](rules/opening.py) | [First queue sample](#first-queue-sample) |
 | Flank pawn contests an opposing central advance | [opening.py](rules/opening.py) | [After 1.d4 Nf6](#after-1d4-nf6) |
 | Flank pawn challenges an occupied center | [opening.py](rules/opening.py) | [After the central pawns meet](#after-the-central-pawns-meet) |
+| Pawn reinforces an attacked center | [opening.py](rules/opening.py) | [Reinforcing d5 and attacking the bishop](#reinforcing-d5-and-attacking-the-bishop) |
+| Knight covers a bishop retreat | [material.py](rules/material.py) | [Reinforcing d5 and attacking the bishop](#reinforcing-d5-and-attacking-the-bishop) |
 
 ## First queue sample
 
@@ -108,6 +110,23 @@ The alternative central advance mattered. Reinstating the friendly d-pawn on its
 
 The rule matches a two-square flank advance that attacks an opposing central piece when a two-square advance on that central file is unavailable. It checks legal pawn captures, including en passant, and abstains if a pawn outside the center can immediately take the advancing pawn. It ranks the flank advance first at plies 4 through 6 while the readout still ranks `d5` first at plies 1 and 3. Other policy preferences remain unresolved. The dataloader recorded checks for plies 3 through 6 on 2026-12-06.
 
+## Reinforcing d5 and attacking the bishop
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Prior Python choice | Updated Python prior for the LC0 move |
+|---|---|---:|---|---:|
+| 7 | ...c6 | 46.38% | ...c5 | 39.38% |
+| 8 | Nh4 | 40.20% | tie | 14.35% |
+| 9 | ...e6 | 87.94% | tie | 37.31% |
+| 10 | Nh4 | 50.57% | tie | 12.88% |
+
+On ply 7, `...c6` and `...e6` both allow a pawn recapture after `cxd5`. T1 favored `...c6` by only +0.009 logits. Moving White's knight from f3 back to g1 changed that margin to −1.474. Copying just the resulting final c6 token into the clean run moved the margin to −1.682. The reciprocal swap restored it to +0.013. Moving Black's f5 bishop back to c8 gave a margin of −2.499. The rule recognizes the two legal recaptures, plus a separate preference for preserving a backward bishop diagonal when the opponent can attack the bishop with a knight. This preference gives the right ordering on the root, but the fitted gap is wider than T1's. The updated readout gives `...e6` 20.72% here, compared with T1's 45.96%.
+
+On ply 9, `...c6` has already been played and the same rule recognizes `...e6 cxd5 exd5`. Moving d5 back to d6 lowered the `...e6` logit from 2.668 to 0.795 and made `...g6` first. The resulting final e6 token lowered the clean `...e6` logit to −0.240. Restoring the clean e6 token raised it to 2.819 in the edited run. Removing or shifting the c4 pawn also reduced the raw `...e6` logit, although `...e6` stayed first under those edits.
+
+On plies 8 and 10, the knight attacks the bishop on f5 after `Nh4` and still attacks it after `...Bg6`. The branch `Nxg6 hxg6` shows how the trade can draw an edge pawn onto an inner file. Moving the bishop to g4 or the h7 pawn to h6 displaced `Nh4` as first choice at both plies. Removing the h7 pawn changed the `Nh4` margin from +1.165 to −2.419 against `Nc3`, and from +1.451 to −3.786 against `h3`. Replacing only the h7 token after block 1 moved the clean margins to −2.226 and −3.440, and the reciprocal swaps restored them to +0.915 and +1.402. The rule verifies the exchange as a legal branch. Other retreats can survive, and Black can have other recaptures. These probes support square-specific contributions to the preference. The full continuation inside the weights remains unverified.
+
+The dataloader recorded checks for plies 7 through 10 on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -132,7 +151,8 @@ Add the investigated queue roots that needed a correction to reproduce the queue
 ```sh
 python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positions/master-games.pgn \
   --locator master-00001:0 --locator master-00001:2 --locator master-00001:4 \
-  --locator master-00001:5 --locator master-00001:6
+  --locator master-00001:5 --locator master-00001:6 --locator master-00001:7 \
+  --locator master-00001:8 --locator master-00001:9 --locator master-00001:10
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json
 ```
 

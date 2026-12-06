@@ -95,6 +95,40 @@ class AnalysisTests(unittest.TestCase):
                 edited.set_piece_at(destination, edited.remove_piece_at(chess.B7))
                 self.assertEqual(matches(edited), expected)
 
+    def test_queue_center_support_and_knight_attack_on_bishop(self):
+        board = chess.Board()
+        for move in ("d2d4", "g8f6", "g1f3", "d7d5", "e2e3", "c8f5", "c2c4"):
+            board.push_uci(move)
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        for played, expected in (("c7c6", "c7c6"), ("b1c3", "f3h4"),
+                                 ("e7e6", "e7e6"), (None, "f3h4")):
+            with self.subTest(ply=board.ply()):
+                analysis = analyze(board)
+                features = Features.from_analysis(analysis)
+                prediction = model.predict((move.uci() for move in analysis.moves), features)
+                self.assertEqual(prediction.best_move, expected)
+                for match in analysis.matches:
+                    for line in match.lines:
+                        position = board.copy()
+                        for move in line:
+                            self.assertIn(move, position.legal_moves)
+                            position.push(move)
+                if board.ply() == 7:
+                    supports = {match.move.uci() for match in analysis.matches
+                                if match.rule == "pawn_reinforces_attacked_center"}
+                    self.assertEqual(supports, {"c7c6", "e7e6"})
+                    edited = board.copy()
+                    edited.set_piece_at(chess.C3, edited.remove_piece_at(chess.C4))
+                    self.assertFalse(any(match.rule == "pawn_reinforces_attacked_center"
+                                         for match in analyze(edited).matches))
+                if board.ply() == 8:
+                    edited = board.copy()
+                    edited.set_piece_at(chess.H6, edited.remove_piece_at(chess.H7))
+                    self.assertFalse(any(match.rule == "knight_covers_bishop_retreat"
+                                         for match in analyze(edited).matches))
+            if played:
+                board.push_uci(played)
+
     def test_partial_geometry_survives_broken_mate(self):
         board = case_board()
         move = board.parse_san("Rxf7+")

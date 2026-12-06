@@ -1,4 +1,4 @@
-"""Legal forks and pinned recapturers."""
+"""Legal forks, exchanges, and pinned recapturers."""
 
 import chess
 
@@ -44,6 +44,48 @@ def royal_knight_forks(context):
                         tuple(lines), Strength.CLEAN_QUEEN_WIN,
                         roles,
                     )
+
+
+def knight_bishop_retreat_lines(context):
+    board = context.board
+    color = board.turn
+    bishops = board.pieces_mask(chess.BISHOP, not color)
+    edge_pawns = board.pieces_mask(chess.PAWN, not color) & (chess.BB_FILE_A | chess.BB_FILE_H)
+    if not bishops or not edge_pawns:
+        return
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    for move in board.generate_legal_moves(from_mask=knights):
+        if board.is_capture(move):
+            continue
+        covered = chess.BB_KNIGHT_ATTACKS[move.to_square]
+        attacked_bishops = bishops & covered
+        if not attacked_bishops:
+            continue
+        child = context.child(move)
+        for retreat in child.generate_legal_moves(from_mask=attacked_bishops, to_mask=covered):
+            if child.is_capture(retreat):
+                continue
+            after_retreat = play(child, retreat)
+            take = chess.Move(move.to_square, retreat.to_square)
+            if not after_retreat.is_legal(take):
+                continue
+            after_capture = play(after_retreat, take)
+            for recapture in after_capture.generate_legal_captures(
+                from_mask=edge_pawns, to_mask=chess.BB_SQUARES[take.to_square]
+            ):
+                yield move, retreat, take, recapture
+
+
+def knight_covers_bishop_retreat(context):
+    for move, retreat, take, recapture in knight_bishop_retreat_lines(context):
+        yield Explanation(
+            move, "knight_covers_bishop_retreat",
+            ("The knight attacks a bishop and covers one of its legal retreats.",
+             "The knight can take the bishop there and draw an edge pawn onto an inner file."),
+            bindings=(("knight", move.to_square), ("bishop", retreat.from_square),
+                      ("retreat", retreat.to_square), ("edge_pawn", recapture.from_square)),
+            lines=((move, retreat, take, recapture),),
+        )
 
 
 # Tested-by: test_reasoning.MechanicsTests.test_absolute_pin_distinguishes_geometry_from_legal_recapture
