@@ -639,6 +639,24 @@ At ply 18, `Bc2` retreats from the f6 knight while keeping the diagonal to h7 an
 
 The nine disagreements at plies 18 through 29 entered the queue fit. All twelve positions were replayed against LC0 and recorded by the dataloader on 2026-12-06.
 
+### Tallaksen–Carlsen d-file play
+
+`Qe3` covers d4 and adds a defender to the knight on e5. `Qg3` covers the knight alone. Removing d4 displaced `Qe3`, and restoring the original first-block d4 token recovered its lead over `Qg3`. Moving the c2 bishop off the queen's original diagonal nearly tied the two queen moves. Both sides prefer the a-rook once only pawns separate the queens on the d-file, keeping the other rook beside the king. Removing the f-pawn strengthened this choice over using the f-rook, which now had an open file.
+
+`dxc5` opens the d-file between the queens, with White's rook behind the queen ready to recapture. Moving either the black queen or the white rook off the file reversed LC0's preference. Black can move the queen out of the attack with `...Qc6`, threatening `...Qxg2#` with bishop support. Moving the bishop away from b7 favored the queen trade, and restoring the original first-block b7 token recovered the lead for `...Qc6`.
+
+In the game the queens trade. Black can then exchange one pair of rooks with `...Rxd3` and take the advanced c5 pawn after `Bxd3`. White's `Rd1` guards the bishop on d3 as Black prepares to contest the file with the remaining rook. Moving that rook onto the file in the probe strengthened White's preference for `Rd1`.
+
+### Tallaksen–Carlsen ending
+
+`f3` blocks the bishop's attack on g2 and prepares a pawn recapture if Black takes the blocker. Removing g2 or moving the opposing rook off the d-file reversed the order of `f3` and `Be2`. `...Kf8` and `...f5` are close at ply 45. With rooks opposed and queens off the board, the kings can head toward the center. `Kf2` also covers f3. After the played `...e5`, `...f5` prepares to recapture on e4 after a central pawn advance. Moving either the black e5 pawn or the white f3 pawn displaced `...f5`.
+
+In the game `...e4` attacks the bishop, and `Be2` preserves both `...Rxd1 Bxd1` and `...exf3 Bxf3`. `Bc2` only preserves the rook recapture. Removing e4 reversed the order of those two retreats. After the rook exchange, `...exf3` clears the diagonal for Black's bishop to recapture. White can avoid that exchange with `f4`. When White takes on e4 in the game, `...Bxe4` safely recovers the pawn.
+
+`a3` backs a possible b4 break against the locked c-pawns, while `...a5` adds a second pawn capture on b4. Removing White's b3 pawn or Black's c5 pawn displaced both flank moves. `g3` then leaves the bishop's diagonal with pawn cover from h2. Removing h2 switched LC0's preference to `g4`. The final `...Ke7` and `Ke3` use the existing king activity rule for minor-piece endings.
+
+The 21 disagreements at plies 30 through 58 entered the queue fit. Carlsen–Brameld ply 47 also entered this fit after the updated ranking initially lost the previously correct `...bxc5`. The dataloader recorded all 29 remaining positions on 2026-12-06. These complete all 59 Tallaksen–Carlsen positions. The game was drawn after `30.Ke3`.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -697,7 +715,7 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00002:35 --locator master-00002:36 --locator master-00002:37 \
   --locator master-00002:38 --locator master-00002:41 --locator master-00002:42 \
   --locator master-00002:43 --locator master-00002:44 --locator master-00002:45 \
-  --locator master-00002:46 --locator master-00002:48 --locator master-00002:49 \
+  --locator master-00002:46 --locator master-00002:47 --locator master-00002:48 --locator master-00002:49 \
   --locator master-00002:50 --locator master-00002:51 --locator master-00002:52 \
   --locator master-00002:53 --locator master-00002:54 --locator master-00002:55 \
   --locator master-00002:56 --locator master-00002:57 --locator master-00002:58 \
@@ -727,7 +745,14 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --for-fit --pgn ../datasets/
   --locator master-00004:12 --locator master-00004:13 --locator master-00004:14 \
   --locator master-00004:18 --locator master-00004:20 --locator master-00004:21 \
   --locator master-00004:22 --locator master-00004:23 --locator master-00004:24 \
-  --locator master-00004:26 --locator master-00004:28 --locator master-00004:29
+  --locator master-00004:26 --locator master-00004:28 --locator master-00004:29 \
+  --locator master-00004:30 --locator master-00004:32 --locator master-00004:33 \
+  --locator master-00004:34 --locator master-00004:36 --locator master-00004:37 \
+  --locator master-00004:39 --locator master-00004:41 --locator master-00004:42 \
+  --locator master-00004:44 --locator master-00004:45 --locator master-00004:46 \
+  --locator master-00004:47 --locator master-00004:48 --locator master-00004:49 \
+  --locator master-00004:51 --locator master-00004:52 --locator master-00004:53 \
+  --locator master-00004:54 --locator master-00004:55 --locator master-00004:56
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400 --prioritize-moves
 ```
 

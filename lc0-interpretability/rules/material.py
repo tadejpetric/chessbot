@@ -344,6 +344,48 @@ def rook_trades_for_queen(context):
             )
 
 
+def rook_exchanges_on_open_central_file(context):
+    board = context.board
+    color = board.turn
+    central_files = chess.BB_FILE_D | chess.BB_FILE_E
+    own_rooks = board.pieces_mask(chess.ROOK, color)
+    enemy_rooks = board.pieces_mask(chess.ROOK, not color)
+    enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
+    if board.queens or own_rooks.bit_count() != enemy_rooks.bit_count():
+        return
+    for move in board.generate_legal_captures(from_mask=own_rooks & central_files, to_mask=enemy_rooks & central_files):
+        file = chess.BB_FILES[chess.square_file(move.from_square)]
+        if not file & chess.BB_SQUARES[move.to_square] or file & board.pawns:
+            continue
+        square = chess.BB_SQUARES[move.to_square]
+        for reply in context.child(move).generate_legal_captures(from_mask=enemy_bishops, to_mask=square):
+            yield Explanation(
+                move, "rook_exchanges_on_open_central_file",
+                ("The rook takes the opposing rook on the open file and an opposing bishop can recapture.",),
+                bindings=(("exchange_square", move.to_square), ("bishop", reply.from_square)),
+                lines=((move, reply),),
+            )
+
+
+def pawn_takes_advanced_pawn_without_replacement(context):
+    board = context.board
+    color = board.turn
+    own_half = chess.BB_RANK_4 if color else chess.BB_RANK_5
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    own_pawns = board.pieces_mask(chess.PAWN, color)
+    for move in board.generate_legal_captures(from_mask=own_pawns, to_mask=enemy_pawns & own_half):
+        if not chess.BB_PAWN_ATTACKS[not color][move.to_square] & chess.BB_SQUARES[move.from_square]:
+            continue
+        child = context.child(move)
+        if not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+            yield Explanation(
+                move, "pawn_takes_advanced_pawn_without_replacement",
+                ("The pawn takes the opposing pawn that could capture it, with no immediate recapture.",),
+                bindings=(("pawn", move.from_square), ("captured_pawn", move.to_square)),
+                lines=((move,),),
+            )
+
+
 def king_takes_undefended_rook(context):
     board = context.board
     king = board.pieces_mask(chess.KING, board.turn)

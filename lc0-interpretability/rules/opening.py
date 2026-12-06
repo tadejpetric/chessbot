@@ -1328,6 +1328,65 @@ def pawn_break_supported_by_bishop_and_queen(context):
             )
 
 
+def queen_guards_center_pawn_and_attacked_knight(context):
+    board = context.board
+    color = board.turn
+    pawns = board.pieces(chess.PAWN, color) & CENTER
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    knights = board.pieces_mask(chess.KNIGHT, color) & CENTER
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    for pawn in pawns:
+        for knight in board.attacks(pawn) & knights:
+            if not board.attackers_mask(not color, knight) & enemy_knights:
+                continue
+            for move in board.generate_legal_moves(from_mask=board.pieces_mask(chess.QUEEN, color)):
+                current = board.attacks(move.from_square)
+                if (board.is_capture(move) or pawn not in current or knight in current
+                        or not board.attackers_mask(color, move.from_square) & bishops):
+                    continue
+                child = context.child(move)
+                queen_attacks = child.attacks(move.to_square)
+                if pawn not in queen_attacks or knight not in queen_attacks:
+                    continue
+                if any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+                    continue
+                yield Explanation(
+                    move, "queen_guards_center_pawn_and_attacked_knight",
+                    ("The queen keeps the central pawn covered and adds a defender to the knight it supports.",),
+                    bindings=(("pawn", pawn), ("knight", knight)),
+                    lines=((move,),),
+                )
+
+
+def pawn_capture_opens_backed_queen_exchange(context):
+    board = context.board
+    color = board.turn
+    queens = board.pieces(chess.QUEEN, color)
+    opposing_queens = board.pieces_mask(chess.QUEEN, not color)
+    rooks = board.pieces_mask(chess.ROOK, color)
+    if not queens or not opposing_queens or not rooks:
+        return
+    for move in board.generate_legal_captures(
+            from_mask=board.pieces_mask(chess.PAWN, color) & CENTER,
+            to_mask=board.pieces_mask(chess.PAWN, not color)):
+        file = chess.BB_FILES[chess.square_file(move.from_square)]
+        child = context.child(move)
+        for queen in queens & file:
+            if not child.attackers_mask(color, queen) & rooks & file:
+                continue
+            targets = child.attacks_mask(queen) & opposing_queens & file
+            for take in child.generate_legal_captures(from_mask=targets, to_mask=chess.BB_SQUARES[queen]):
+                for recapture in play(child, take).generate_legal_captures(
+                        from_mask=rooks & file, to_mask=chess.BB_SQUARES[queen]):
+                    yield Explanation(
+                        move, "pawn_capture_opens_backed_queen_exchange",
+                        ("The pawn takes while opening the file between the two queens.",
+                         "The rook behind the queen can recapture if the opposing queen trades."),
+                        bindings=(("queen", queen), ("rook", recapture.from_square)),
+                        lines=((move, take, recapture),),
+                    )
+
+
 def rooks_on_central_files(context):
     board = context.board
     color = board.turn
@@ -1337,6 +1396,7 @@ def rooks_on_central_files(context):
     enemy_rooks = board.pieces_mask(chess.ROOK, not color)
     shelter = board.pieces_mask(chess.PAWN, color)
     queen = board.pieces_mask(chess.QUEEN, color)
+    enemy_queen = board.pieces_mask(chess.QUEEN, not color)
     forward = 8 if color else -8
     king = board.king(color)
     if king is None or not chess.BB_SQUARES[king] & home:
@@ -1346,6 +1406,33 @@ def rooks_on_central_files(context):
         if board.is_capture(move):
             continue
         child = context.child(move)
+        file = chess.BB_FILES[chess.square_file(landing)]
+        queen_line = child.attacks_mask(landing) & queen & file
+        opposing_queen = enemy_queen & file
+        if (chess.square_file(move.from_square) < chess.square_file(landing)
+                and chess.square_file(king) >= 5 and queen_line and opposing_queen):
+            between_queens = chess.between(chess.lsb(queen_line), chess.lsb(opposing_queen))
+            for other in board.generate_legal_moves(from_mask=rooks, to_mask=chess.BB_SQUARES[landing]):
+                if (between_queens & board.pawns & CENTER and not between_queens & (board.occupied & ~board.pawns)
+                        and abs(chess.square_file(other.from_square) - chess.square_file(king)) == 1):
+                    yield Explanation(
+                        move, "far_rook_backs_queen_on_contested_file",
+                        ("The queenside rook backs the queen on the contested file and keeps the other rook beside the king.",),
+                        bindings=(("queen", chess.lsb(queen_line)), ("retained_rook", other.from_square)),
+                        lines=((move,), (other,)),
+                    )
+        bishops_in_line = child.attacks_mask(landing) & board.pieces_mask(chess.BISHOP, color) & file
+        if bishops_in_line and not enemy_rooks & file and not (queen or enemy_queen):
+            enemy_home = chess.BB_RANK_8 if color else chess.BB_RANK_1
+            for reply in child.generate_legal_moves(from_mask=enemy_rooks & enemy_home, to_mask=file & enemy_home):
+                contested = play(child, reply).attacks_mask(reply.to_square) & bishops_in_line
+                if contested:
+                    yield Explanation(
+                        move, "rook_backs_bishop_on_contestable_file",
+                        ("The rook guards the bishop on a central file the opposing rook can contest.",),
+                        bindings=(("bishop", chess.lsb(contested)), ("opposing_rook", reply.to_square)),
+                        lines=((move, reply),),
+                    )
         if (abs(chess.square_file(move.from_square) - chess.square_file(king)) == 1
                 and chess.BB_SQUARES[move.from_square + forward] & shelter
                 and child.attackers_mask(color, landing) & queen):

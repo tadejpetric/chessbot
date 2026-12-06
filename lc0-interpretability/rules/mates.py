@@ -118,6 +118,17 @@ def quiet_mate_threats(context):
                     bindings=(("bishop", bishop), ("queen", move.to_square), ("mate_destination", threat.to_square)),
                     lines=((move,),),
                 )
+                enemy = not board.turn
+                attacks = board.attackers_mask(enemy, move.from_square) & board.pieces_mask(chess.QUEEN, enemy)
+                for opposing_queen in chess.scan_forward(attacks):
+                    if not board.attackers_mask(enemy, opposing_queen) & board.pieces_mask(chess.ROOK, enemy):
+                        continue
+                    yield Explanation(
+                        move, "queen_leaves_contested_file_with_mate_threat",
+                        ("The queen steps away from an opposing queen backed by a rook and threatens mate with bishop support.",),
+                        bindings=(("opposing_queen", opposing_queen), ("mate_destination", threat.to_square)),
+                        lines=((move,),),
+                    )
         branches = replies_with_mates(child)
         if branches:
             yield Explanation(

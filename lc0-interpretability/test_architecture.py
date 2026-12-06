@@ -21,10 +21,46 @@ from suite_cases import CASES, load_boards
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_bishop_retreat_preserves_recaptures_in_rook_ending(self):
+        board = chess.Board("3r2k1/pb3p1p/6p1/2p5/2P1p3/1P1B1P2/P4KPP/3R4 w - - 0 25")
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        analysis = analyze(board)
+        prediction = model.predict((move.uci() for move in board.legal_moves), Features.from_analysis(analysis))
+        self.assertEqual(prediction.best_move, "d3e2")
+        board.push_san("Be2")
+        for capture, recapture in (("Rxd1", "Bxd1"), ("exf3", "Bxf3")):
+            with self.subTest(capture=capture):
+                position = board.copy(stack=False)
+                position.push_san(capture)
+                position.push_san(recapture)
+
+    def test_pawn_capture_opens_backed_queen_exchange_and_mate_threat(self):
+        board = chess.Board("3r1rk1/pb1q1p1p/1p2p1p1/2p5/2PP4/1P1Q4/P1B2PPP/3R1RK1 w - - 0 19")
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        analysis = analyze(board)
+        prediction = model.predict((move.uci() for move in board.legal_moves), Features.from_analysis(analysis))
+        self.assertEqual(prediction.best_move, "d4c5")
+        board.push_san("dxc5")
+
+        trade = board.copy(stack=False)
+        trade.push_san("Qxd3")
+        trade.push_san("Rxd3")
+        self.assertFalse(trade.queens)
+
+        analysis = analyze(board)
+        prediction = model.predict((move.uci() for move in board.legal_moves), Features.from_analysis(analysis))
+        self.assertEqual(prediction.best_move, "d7c6")
+        board.push_san("Qc6")
+        board.push(chess.Move.null())
+        board.push_san("Qxg2#")
+        self.assertTrue(board.is_checkmate())
+
     def test_queen_bishop_battery_and_pawn_defense(self):
         board = chess.Board("r2q1rk1/pbpn1ppp/1p2p3/4N3/2PP4/8/PPBQ1PPP/R4RK1 w - - 4 15")
         model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
         attack = analyze(board)
+        prediction = model.predict((move.uci() for move in board.legal_moves), Features.from_analysis(attack))
+        self.assertEqual(prediction.best_move, "d2d3")
         self.assertIn("safe_queen_forms_bishop_mate_battery", {
             match.rule for match in attack.matches if match.move == chess.Move.from_uci("d2d3")
         })
