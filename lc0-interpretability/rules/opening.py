@@ -181,6 +181,15 @@ def pawn_challenges_piece_in_own_center(context):
                     bindings=(("capture_square", landing),),
                     lines=((move,),),
                 )
+                child = context.child(move)
+                knight_support = child.attackers_mask(color, landing) & board.knights
+                if knight_support:
+                    yield Explanation(
+                        move, "knight_backs_capture_in_own_center",
+                        ("A knight guards the pawn after it captures in its own side of the center.",),
+                        bindings=(("pawn", landing), ("knight", chess.lsb(knight_support))),
+                        lines=((move,),),
+                    )
             continue
         if not chess.BB_SQUARES[source] & home_rank & central_files or landing - source != forward:
             continue
@@ -382,7 +391,8 @@ def pawn_reinforces_attacked_center(context):
     pawns = board.pieces_mask(chess.PAWN, color)
     central_pawns = pawns & CENTER
     enemy_pawns = board.pieces_mask(chess.PAWN, not color)
-    if not central_pawns or not enemy_pawns:
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    if not central_pawns or not (enemy_pawns or enemy_knights):
         return
     forward = 8 if color else -8
     reinforcements = []
@@ -393,9 +403,18 @@ def pawn_reinforces_attacked_center(context):
         if not attacked:
             continue
         child = context.child(move)
-        for capture in child.generate_legal_captures(from_mask=enemy_pawns, to_mask=attacked):
+        for capture in child.generate_legal_captures(from_mask=enemy_pawns | enemy_knights, to_mask=attacked):
             recapture = chess.Move(move.to_square, capture.to_square)
             if not play(child, capture).is_legal(recapture):
+                continue
+            if chess.BB_SQUARES[capture.from_square] & enemy_knights:
+                yield Explanation(
+                    move, "pawn_defends_center_against_knight_capture",
+                    ("The advancing pawn can recapture if an opposing knight takes the friendly central pawn.",),
+                    bindings=(("support", move.to_square), ("center", capture.to_square),
+                              ("attacking_knight", capture.from_square)),
+                    lines=((move, capture, recapture),),
+                )
                 continue
             reinforcements.append((move, capture, recapture))
             yield Explanation(
@@ -427,6 +446,31 @@ def pawn_reinforces_attacked_center(context):
                                   ("support", move.to_square)),
                         lines=((move, *line),),
                     )
+
+
+def developing_knight_guards_attacked_knight(context):
+    board = context.board
+    color = board.turn
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    home = chess.BB_RANK_1 if color else chess.BB_RANK_8
+    second = chess.BB_RANK_2 if color else chess.BB_RANK_7
+    third = chess.BB_RANK_3 if color else chess.BB_RANK_6
+    blocking_pawns = board.pieces_mask(chess.PAWN, color) & third & ~(chess.BB_FILE_A | chess.BB_FILE_H)
+    if not blocking_pawns:
+        return
+    for move in board.generate_legal_moves(from_mask=knights & home, to_mask=second):
+        if board.is_capture(move) or not chess.BB_KNIGHT_ATTACKS[move.from_square] & blocking_pawns:
+            continue
+        defended_knights = chess.BB_KNIGHT_ATTACKS[move.to_square] & knights
+        for knight in chess.scan_forward(defended_knights):
+            if board.attackers_mask(not color, knight) & (board.bishops | board.knights):
+                yield Explanation(
+                    move, "developing_knight_guards_attacked_knight",
+                    ("A friendly pawn occupies the knight's deeper development square.",
+                     "Developing behind the pawn line guards another knight under minor-piece attack."),
+                    bindings=(("knight", move.to_square), ("defended_knight", knight)),
+                    lines=((move,),),
+                )
 
 
 def bishop_develops_against_center_pressure(context):
@@ -473,6 +517,17 @@ def castles_behind_pawn_shelter(context):
                 bindings=(("king", king),),
                 lines=((move,),),
             )
+            supported_capture = next(
+                (match for match in pawn_challenges_piece_in_own_center(context)
+                 if match.rule == "knight_backs_capture_in_own_center"), None
+            )
+            if supported_capture:
+                yield Explanation(
+                    move, "castling_leaves_supported_center_capture",
+                    ("Castling postpones an immediate pawn capture in the center that a knight supports.",),
+                    bindings=(("king", king), ("alternative_capture", supported_capture.move.to_square)),
+                    lines=((move,), *supported_capture.lines),
+                )
 
 
 def edge_pawn_covers_knight_entry(context):

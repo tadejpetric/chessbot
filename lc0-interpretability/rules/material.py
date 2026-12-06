@@ -177,6 +177,34 @@ def bishop_retreat_attacks_pawn_that_chased_it(context):
         )
 
 
+def bishop_attacks_queen_with_inner_pawn_support(context):
+    board = context.board
+    color = board.turn
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    queens = board.pieces_mask(chess.QUEEN, not color)
+    pawns = board.pieces_mask(chess.PAWN, color) & ~(chess.BB_FILE_A | chess.BB_FILE_H)
+    if not queens or not pawns:
+        return
+    for move in board.generate_legal_moves(from_mask=bishops):
+        if board.is_capture(move):
+            continue
+        child = context.child(move)
+        landing = move.to_square
+        for take in child.generate_legal_captures(from_mask=queens, to_mask=chess.BB_SQUARES[landing]):
+            if take.from_square not in child.attacks(landing):
+                continue
+            recapture = next(play(child, take).generate_legal_captures(
+                from_mask=pawns, to_mask=chess.BB_SQUARES[landing]
+            ), None)
+            if recapture:
+                yield Explanation(
+                    move, "bishop_attacks_queen_with_inner_pawn_support",
+                    ("The bishop attacks the queen from a square where an interior pawn can recapture.",),
+                    bindings=(("bishop", landing), ("queen", take.from_square), ("pawn", recapture.from_square)),
+                    lines=((move, take, recapture),),
+                )
+
+
 def unrecapturable_piece_capture(context):
     board = context.board
     enemy_pieces = board.occupied_co[not board.turn] & ~board.pawns
@@ -264,23 +292,28 @@ def queen_attacks_knight_and_its_edge_pawn(context):
     queens = board.pieces_mask(chess.QUEEN, color)
     knights = board.pieces_mask(chess.KNIGHT, not color)
     pawns = board.pieces_mask(chess.PAWN, not color) & (chess.BB_FILE_A | chess.BB_FILE_H)
-    if not queens or not knights or not pawns:
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    if not queens or not knights or not pawns or not bishops:
+        return
+    pressured_knights = chess.SquareSet(knight for knight in chess.scan_forward(knights)
+                                        if board.attackers_mask(color, knight) & bishops)
+    if not pressured_knights:
         return
     for move in board.generate_legal_moves(from_mask=queens):
         if board.is_capture(move):
             continue
         child = context.child(move)
         attacks = child.attacks_mask(move.to_square)
-        if not (attacks & knights and attacks & pawns):
+        if not (pressured_knights & attacks and attacks & pawns):
             continue
         if any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
             continue
-        for knight in chess.scan_forward(attacks & knights):
+        for knight in pressured_knights & attacks:
             threatened_pawns = chess.BB_KNIGHT_ATTACKS[knight] & attacks & pawns
             for pawn in chess.scan_forward(threatened_pawns):
                 yield Explanation(
                     move, "queen_attacks_knight_and_its_edge_pawn",
-                    ("The queen attacks both an opposing knight and an edge pawn that knight guards.",),
+                    ("The queen joins bishop pressure against a knight and attacks the edge pawn it guards.",),
                     bindings=(("queen", move.to_square), ("knight", knight), ("pawn", pawn)),
                     lines=((move,),),
                 )

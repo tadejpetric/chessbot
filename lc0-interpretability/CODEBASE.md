@@ -46,6 +46,7 @@ for match in analysis.matches:
 | King activity in the minor-piece endgame | [endgame.py](rules/endgame.py) | [King activity](#king-activity) |
 | Central pawn contact and pawn attacks on knights | [opening.py](rules/opening.py) | [Carlsen–Brameld opening](#carlsenbrameld-opening) |
 | Bishop pins, pawn-supported development, and bishop retreats | [opening.py](rules/opening.py) · [material.py](rules/material.py) | [Carlsen–Brameld development](#carlsenbrameld-development) |
+| Central reinforcement and queenside pawn expansion | [opening.py](rules/opening.py) · [flank.py](rules/flank.py) · [material.py](rules/material.py) | [Carlsen–Brameld queenside play](#carlsenbrameld-queenside-play) |
 
 ## First queue sample
 
@@ -240,7 +241,7 @@ The dataloader recorded checks for plies 27 through 33 on 2026-12-06.
 
 At plies 34 and 36, `h3` covers g4 against the f6 knight while keeping f2 and g2 in place. Removing the knight changed the `h3`–`g3` margin from +0.740 to −0.243 and from +0.628 to −0.269. The edited first-block f6 token moved the clean margins to −0.233 and −0.259. Reciprocal swaps restored +0.703 and +0.587. Moving the knight to h6, where it could still reach g4, preserved `h3` as first choice. Removing the opposing heavy piece on the d-file displaced `h3` on both boards. The Python rule requires a nearby back-rank king, the other shelter pawns, and a heavy-piece line to the back rank.
 
-On ply 37, `...Qa5` attacks both the c3 knight and the a2 pawn it defends. Removing a2 flipped the `Qa5`–`Qxd1+` margin from +0.401 to −2.041. Swapping the edited first-block a2 token into the clean run moved the margin to −1.987, and the reciprocal restored +0.385. Moving a2 to a4 kept the pawn in the knight's attack mask and kept `...Qa5` first. Moving it to a3 removed that link and gave the lead to `...Qxd1+`. Removing the b2 bishop preserved `...Qa5`, so the rule checks the knight and pawn relationship.
+On ply 37, `...Qa5` attacks both the c3 knight and the a2 pawn it defends. Removing a2 flipped the `Qa5`–`Qxd1+` margin from +0.401 to −2.041. Swapping the edited first-block a2 token into the clean run moved the margin to −1.987, and the reciprocal restored +0.385. Moving a2 to a4 kept the pawn in the knight's attack mask and kept `...Qa5` first. Moving it to a3 removed that link and gave the lead to `...Qxd1+`. Removing White's b2 bishop preserved `...Qa5`. Removing Black's e5 bishop flipped the margin to −2.036. The rule checks that a friendly bishop already attacks the knight, which distinguishes this move from the earlier `...Qa5` at ply 19.
 
 At ply 39, `...Bxb2 Nxb2` exchanges the last bishops and leaves Black's connected a- and b-pawns on the wing where White's knight recaptures. Removing b7 flipped the `Bxb2`–`Nd7` margin from +0.485 to −0.684. The first-block b7 token moved the clean margin to −0.589, and the reciprocal restored +0.418. Removing a7 also flipped the preference. Removing c6 or shifting b7 to b6 preserved it. The rule recognizes the bishop exchange with a knight recapture on the inner pawn's file. The existing capture rule already selected plies 35, 38, and 40, so those positions were omitted from the fit.
 
@@ -325,6 +326,39 @@ At ply 15, `...Bf5` escapes the h3 pawn and counterattacks it. T1's lead over `.
 
 The dataloader recorded checks for `master-00002:9` through `:17` on 2026-12-06.
 
+## Carlsen–Brameld queenside play
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 18 | c3 | 45.28% | 25.21% |
+| 19 | ...dxe5 | 24.44% | 27.90% |
+| 20 | Nbd2 | 43.51% | 39.52% |
+| 21 | ...dxe5 | 27.15% | 36.36% |
+| 22 | a4 | 18.16% | 12.79% |
+| 23 | ...a5 | 42.20% | 39.41% |
+| 24 | b5 | 66.47% | 38.32% |
+| 25 | ...axb4 | 19.73% | 20.48% |
+| 26 | b5 | 13.41% | 41.05% |
+| 27 | ...Bg6 | 51.56% | 47.90% |
+
+At ply 18, `c3` covers the d4 pawn against `...Nxd4`. Removing d4 lowered the `c3` logit from +1.851 to +0.050. The edited first-block d4 token took the `c3`–`Re1` margin from +2.670 to +0.491, and the reciprocal swap recovered +2.555. Moving the c6 knight to a5 kept `c3` first with a reduced margin of +1.324. The rule verifies a legal pawn recapture after the knight takes the central pawn.
+
+At ply 19, Black can take on e5 under knight support immediately, or castle with the advanced pawn still on e5. Moving the c6 knight to a5 flipped the `dxe5`–`O-O` margin from +0.124 to −1.354. The edited final e5 token moved the clean margin to −1.522. The reciprocal swap restored +0.113. The same capture already led the Python readout at ply 21. That root stayed out of the refit.
+
+At ply 20, `Nbd2` backs the attacked f3 knight while c3 is occupied by a friendly pawn. Removing the f3 knight lowered the `Nbd2` logit from +1.743 to −2.811. Its edited first-block token also reversed the clean margin against `Re1`, from +1.011 to −0.158. The reciprocal restored +0.904. Removing the pawn from c3 made `Nc3` first. The rule checks the blocked development square and the knight support.
+
+At ply 22, `a4` enters a square attacked by the b6 knight. The line `...Nxa4 Qxa4` shows why the pawn can advance under that attack. Moving the knight to d7 flipped the `a4`–`Ne1` margin from +0.094 to −0.738. Its edited first-block b6 token moved the clean margin to −0.054, and the reciprocal restored +0.352. Moving the queen to e1 reduced the a4 logit from +0.699 to +0.169, although `a4` stayed first. The rule verifies the queen recapture when the knight takes.
+
+At ply 23, `...a5` challenges b4 with a8 rook support. Removing b4 reduced the a5 logit from +1.409 to −2.040 and changed the best move. The edited b4 token after block 1 moved the `a5`–`Nb8` margin from +1.161 to +0.068. The reciprocal restored +1.503. Removing the a8 rook reduced the a5 logit to +0.251, with `...a5` still first.
+
+At plies 24 and 26, `b5` escapes the a5 pawn and attacks the c6 knight. Removing a5 flipped the margins against the clean runners-up from +0.993 to −2.766 and from +0.044 to −3.407. First-block a5 swaps moved the clean margins to −2.919 and −3.431. Reciprocal swaps recovered +0.936 and −0.019. Moving the c6 knight to b8 also displaced `b5`. The same rule applies on both roots, and the fit gives `b5` far more weight at ply 26 than T1 does.
+
+At ply 25, `...axb4` opens the a-file for the rook and leaves the pawn guarded by the c6 knight. Moving the rook to b8 flipped the `axb4`–`Qd7` margin from +0.044 to −1.516. Swapping the edited first-block a8 token moved the clean margin to −0.866, and the reciprocal restored +0.994. Moving the c6 knight to b8 also flipped the margin. Removing the white recapturing pawns increased the preference for the capture.
+
+At ply 27, `...Bg6` attacks the c2 queen, and `Qxg6 fxg6` is legal. Moving the queen to b3 lowered the `Bg6` logit from +2.021 to +0.486 and displaced it as the first choice. The edited c2 token after block 1 moved the margin against `...axb4` from +1.366 to −1.275, and its reciprocal restored +1.131. Moving h7 to h6 kept `...Bg6` first. Removing f7 displaced it despite the remaining h-pawn support.
+
+The dataloader recorded checks for `master-00002:18` through `:27` on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -366,7 +400,10 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00002:4 --locator master-00002:5 --locator master-00002:7 \
   --locator master-00002:9 --locator master-00002:10 --locator master-00002:12 \
   --locator master-00002:13 --locator master-00002:14 --locator master-00002:15 \
-  --locator master-00002:16 --locator master-00002:17
+  --locator master-00002:16 --locator master-00002:17 --locator master-00002:18 \
+  --locator master-00002:19 --locator master-00002:20 --locator master-00002:22 \
+  --locator master-00002:23 --locator master-00002:24 --locator master-00002:25 \
+  --locator master-00002:26 --locator master-00002:27
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 800
 ```
 

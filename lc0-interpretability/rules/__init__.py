@@ -2,7 +2,7 @@
 
 import chess
 
-from . import defense, endgame, material, mates, opening, rook_bishop
+from . import defense, endgame, flank, material, mates, opening, rook_bishop
 from .core import When, evaluate
 
 
@@ -31,6 +31,7 @@ RULES = (
     material.bishop_retreat_preserves_pawn_recaptures,
     material.bishop_retreat_guards_knight_against_bishop,
     material.bishop_retreat_attacks_pawn_that_chased_it,
+    material.bishop_attacks_queen_with_inner_pawn_support,
     material.unrecapturable_piece_capture,
     material.knight_capture_unblocks_rook_support,
     material.queen_adds_pressure_to_screened_bishop,
@@ -50,6 +51,7 @@ RULES = (
     opening.flank_pawn_contests_center,
     opening.flank_pawn_challenges_occupied_center,
     opening.pawn_reinforces_attacked_center,
+    opening.developing_knight_guards_attacked_knight,
     opening.bishop_develops_against_center_pressure,
     opening.castles_behind_pawn_shelter,
     opening.edge_pawn_covers_knight_entry,
@@ -60,6 +62,10 @@ RULES = (
     opening.rooks_on_central_files,
     opening.queen_retreats_from_contested_file,
     endgame.king_approaches_center_in_minor_piece_endgame,
+    flank.edge_pawn_advances_with_queen_recapture,
+    flank.rook_backed_edge_pawn_challenges_flank_pawn,
+    flank.flank_pawn_escapes_pawn_and_attacks_minor,
+    flank.knight_backed_edge_capture_opens_rook_file,
 )
 
 
