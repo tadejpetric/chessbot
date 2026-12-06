@@ -21,6 +21,28 @@ from suite_cases import CASES, load_boards
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_queen_bishop_battery_and_pawn_defense(self):
+        board = chess.Board("r2q1rk1/pbpn1ppp/1p2p3/4N3/2PP4/8/PPBQ1PPP/R4RK1 w - - 4 15")
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        attack = analyze(board)
+        self.assertIn("safe_queen_forms_bishop_mate_battery", {
+            match.rule for match in attack.matches if match.move == chess.Move.from_uci("d2d3")
+        })
+        self.assertNotIn("safe_queen_forms_bishop_mate_battery", {
+            match.rule for match in attack.matches if match.move == chess.Move.from_uci("d2h6")
+        })
+        board.push_san("Qd3")
+        passed = board.copy(stack=False)
+        passed.push(chess.Move.null())
+        passed.push_san("Qxh7#")
+        self.assertTrue(passed.is_checkmate())
+
+        defense = analyze(board)
+        prediction = model.predict((move.uci() for move in board.legal_moves), Features.from_analysis(defense))
+        self.assertEqual(prediction.best_move, "g7g6")
+        board.push_san("g6")
+        self.assertFalse(any(board.san(move).endswith("#") for move in board.legal_moves))
+
     def test_queens_gambit_center_exchanges_and_pawn_cover(self):
         model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
         cases = (

@@ -753,6 +753,133 @@ def bishop_pins_knight_guarding_contested_pawn(context):
                     )
 
 
+def bishop_retreat_keeps_diagonal_off_pawn_file(context):
+    board = context.board
+    color = board.turn
+    pawn_rank = 1 if color else 6
+    pawns = board.pieces(chess.PAWN, color) & CENTER
+    enemy_home_pawns = board.pieces_mask(chess.PAWN, not color) & (chess.BB_RANK_7 if color else chess.BB_RANK_2)
+    if not pawns or not enemy_home_pawns or not any(board.generate_castling_moves()):
+        return
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    for move in board.generate_legal_moves(from_mask=board.pieces_mask(chess.BISHOP, color),
+                                           to_mask=chess.BB_RANKS[pawn_rank]):
+        if board.is_capture(move) or not board.attackers_mask(not color, move.from_square) & enemy_knights:
+            continue
+        child = context.child(move)
+        if any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+            continue
+        targets = board.attacks(move.from_square) & child.attacks(move.to_square) & enemy_home_pawns
+        for target in targets:
+            if not (chess.BB_SQUARES[target] & (chess.BB_FILE_G | chess.BB_FILE_H)):
+                continue
+            for pawn in pawns:
+                file = chess.BB_FILES[chess.square_file(pawn)]
+                alternative = board.attacks(move.from_square) & chess.between(move.from_square, move.to_square) & file
+                if alternative and chess.square_distance(move.to_square, target) > chess.square_distance(move.from_square, target):
+                    yield Explanation(
+                        move, "bishop_retreat_keeps_diagonal_off_pawn_file",
+                        ("The bishop evades the knight attack and keeps sight of the king's shelter.",
+                         "The nearer retreat would leave the bishop on the central pawn's file."),
+                        bindings=(("bishop", move.to_square), ("pawn", pawn), ("shelter_pawn", target)),
+                        lines=((move,),),
+                    )
+
+
+def queen_defends_bishop_and_pressures_center(context):
+    board = context.board
+    color = board.turn
+    opposing_bishops = board.pieces_mask(chess.BISHOP, not color)
+    opposing_pawns = board.pieces_mask(chess.PAWN, not color) & CENTER
+    own_bishops = board.pieces_mask(chess.BISHOP, color)
+    for move in board.generate_legal_moves(from_mask=board.pieces_mask(chess.QUEEN, color)):
+        if board.is_capture(move):
+            continue
+        child = context.child(move)
+        file = chess.BB_FILES[chess.square_file(move.to_square)]
+        targets = child.attacks_mask(move.to_square) & opposing_pawns & file
+        if not targets:
+            continue
+        for take in child.generate_legal_captures(from_mask=opposing_bishops,
+                                                  to_mask=child.attacks_mask(move.to_square) & own_bishops):
+            reply = chess.Move(move.to_square, take.to_square)
+            if not child.is_legal(chess.Move(take.from_square, move.to_square)) and play(child, take).is_legal(reply):
+                yield Explanation(
+                    move, "queen_defends_bishop_and_pressures_center",
+                    ("The queen backs the attacked bishop against exchange while pressing a central pawn on its file.",),
+                    bindings=(("bishop", take.to_square), ("center", chess.lsb(targets))),
+                    lines=((move, take, reply),),
+                )
+
+
+def wing_gambit_opens_diagonal_for_remaining_bishop(context):
+    board = context.board
+    color = board.turn
+    bishops = board.pieces(chess.BISHOP, color)
+    home_rank = 0 if color else 7
+    pawn_rank = 1 if color else 6
+    step = 8 if color else -8
+    bishop = chess.square(2, home_rank)
+    if bishops != chess.SquareSet(chess.BB_SQUARES[bishop]):
+        return
+    source = chess.square(1, pawn_rank)
+    edge = chess.square(0, pawn_rank)
+    move = chess.Move(source, source + 2 * step)
+    if (board.piece_at(source) != chess.Piece(chess.PAWN, color)
+            or board.piece_at(edge) != chess.Piece(chess.PAWN, color) or not board.is_legal(move)):
+        return
+    child = context.child(move)
+    opposing_pawns = child.pieces_mask(chess.PAWN, not color)
+    contested = chess.BB_PAWN_ATTACKS[color][move.to_square] & opposing_pawns & chess.BB_FILE_C
+    challenge = chess.Move(edge, edge + step)
+    for square in chess.scan_forward(contested):
+        take = chess.Move(square, move.to_square)
+        if not child.is_legal(take):
+            continue
+        replied = play(child, take)
+        if replied.is_legal(challenge):
+            after = play(replied, challenge)
+            acceptance = chess.Move(move.to_square, challenge.to_square)
+            recapture = chess.Move(bishop, challenge.to_square)
+            if after.is_legal(acceptance) and play(after, acceptance).is_legal(recapture):
+                yield Explanation(
+                    move, "wing_gambit_opens_diagonal_for_remaining_bishop",
+                    ("The b-pawn challenges the opposing c-pawn and opens a path for the bishop.",
+                     "If the pawn accepts both offers, the bishop recaptures on the opened diagonal."),
+                    bindings=(("bishop", bishop), ("opposing_pawn", square)),
+                    lines=((move, take, challenge, acceptance, recapture),),
+                )
+
+
+def attacked_knight_takes_pawn_supported_center(context):
+    board = context.board
+    color = board.turn
+    king = board.king(not color)
+    if king is None:
+        return
+    king_file = chess.square_file(king)
+    shelter_rank = chess.BB_RANK_7 if color else chess.BB_RANK_2
+    shelter = board.pieces_mask(chess.PAWN, not color) & shelter_rank
+    shelter &= sum(chess.BB_FILES[file] for file in range(max(0, king_file - 1), min(8, king_file + 2)))
+    pawns = board.pieces_mask(chess.PAWN, color)
+    bishops = board.pieces_mask(chess.BISHOP, not color)
+    for move in board.generate_legal_moves(from_mask=board.pieces_mask(chess.KNIGHT, color), to_mask=CENTER):
+        if board.is_capture(move) or not board.attackers_mask(not color, move.from_square) & bishops:
+            continue
+        child = context.child(move)
+        target = chess.BB_SQUARES[move.to_square]
+        support = child.attackers_mask(color, move.to_square) & pawns
+        pressured = chess.BB_KNIGHT_ATTACKS[move.to_square] & shelter
+        if support and pressured and not any(child.generate_legal_captures(to_mask=target)):
+            yield Explanation(
+                move, "attacked_knight_takes_pawn_supported_center",
+                ("The knight leaves the opposing bishop's diagonal for a pawn-supported central square.",
+                 "From there it attacks a pawn in the king's shelter."),
+                bindings=(("supporting_pawn", chess.lsb(support)), ("shelter_pawn", chess.lsb(pressured))),
+                lines=((move,),),
+            )
+
+
 def pawn_exchanges_to_open_queen_file(context):
     board = context.board
     color = board.turn
@@ -822,6 +949,18 @@ def castles_behind_pawn_shelter(context):
         child = context.child(move)
         king = child.king(color)
         file = chess.square_file(king)
+        if board.is_queenside_castling(move) and board.has_kingside_castling_rights(color):
+            rook = king + 1
+            rook_file = chess.BB_FILES[chess.square_file(rook)]
+            queen_line = child.attacks_mask(rook) & child.pieces_mask(chess.QUEEN, color) & rook_file
+            opposed = board.pieces_mask(chess.QUEEN, not color) & rook_file
+            if shelter & chess.BB_FILES[file - 1] and queen_line and opposed:
+                yield Explanation(
+                    move, "queenside_castling_connects_rook_and_queen",
+                    ("Long castling keeps the b-pawn shelter and places the rook behind the queen on a contested file.",),
+                    bindings=(("rook", rook), ("queen", chess.lsb(queen_line)), ("opposing_queen", chess.lsb(opposed))),
+                    lines=((move,),),
+                )
         if all(shelter & chess.BB_FILES[nearby] for nearby in range(file - 1, file + 2)):
             yield Explanation(
                 move, "castles_behind_pawn_shelter",

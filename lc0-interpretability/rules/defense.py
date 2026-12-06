@@ -124,6 +124,89 @@ def evasion_leaves_queen_to_rook(context):
                 )
 
 
+def bishop_blocks_check_preserving_center_knight(context):
+    board = context.board
+    color = board.turn
+    center = chess.BB_D4 | chess.BB_E4 | chess.BB_D5 | chess.BB_E5
+    pawns = board.pieces_mask(chess.PAWN, color) & center
+    queens = board.pieces_mask(chess.QUEEN, color)
+    if not pawns or not queens or not board.has_castling_rights(color):
+        return
+    for move in board.generate_legal_moves(from_mask=board.pieces_mask(chess.BISHOP, color)):
+        if board.is_capture(move):
+            continue
+        square = chess.BB_SQUARES[move.to_square]
+        alternatives = board.generate_legal_moves(from_mask=board.pieces_mask(chess.KNIGHT, color), to_mask=square)
+        if not any(board.attacks_mask(knight.from_square) & pawns for knight in alternatives):
+            continue
+        child = context.child(move)
+        for take in child.generate_legal_captures(from_mask=int(board.checkers()), to_mask=square):
+            for reply in play(child, take).generate_legal_captures(from_mask=queens, to_mask=square):
+                yield Explanation(
+                    move, "bishop_blocks_check_preserving_center_knight",
+                    ("The bishop blocks check with a queen recapture if exchanged.",
+                     "The knight keeps its central pawn covered and the king retains castling rights."),
+                    lines=((move, take, reply),),
+                )
+
+
+def paired_pawns_block_queen_bishop_mate(context):
+    board = context.board
+    color = board.turn
+    if board.is_check():
+        return
+    pawns = board.pieces_mask(chess.PAWN, color)
+    enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
+    enemy_queens = board.pieces(chess.QUEEN, not color)
+    if not pawns or not enemy_bishops or not enemy_queens:
+        return
+    passed = play(board, chess.Move.null())
+    for queen in enemy_queens:
+        for threat in mating_checks(passed, chess.BB_SQUARES[queen]):
+            mated = play(passed, threat)
+            support = mated.attackers_mask(not color, threat.to_square) & enemy_bishops
+            if not support:
+                continue
+            blocks = chess.between(queen, threat.to_square)
+            for move in board.generate_legal_moves(from_mask=pawns, to_mask=blocks):
+                child = context.child(move)
+                defenders = child.attackers_mask(color, move.to_square) & pawns
+                if defenders.bit_count() >= 2 and not any(mating_checks(child)):
+                    yield Explanation(
+                        move, "paired_pawns_block_queen_bishop_mate",
+                        ("The pawn blocks the queen's mating diagonal and two friendly pawns guard the block.",),
+                        bindings=(("block", move.to_square), ("mate_destination", threat.to_square)),
+                        lines=((move,),),
+                    )
+
+
+def queen_captures_checker_preserving_center_knight(context):
+    board = context.board
+    color = board.turn
+    center = chess.BB_D4 | chess.BB_E4 | chess.BB_D5 | chess.BB_E5
+    pawns = board.pieces_mask(chess.PAWN, color) & center
+    targets = int(board.checkers()) & board.bishops
+    if not pawns or not targets or not board.has_castling_rights(color):
+        return
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    queens = board.pieces_mask(chess.QUEEN, color)
+    for move in board.generate_legal_captures(from_mask=queens, to_mask=targets):
+        square = chess.BB_SQUARES[move.to_square]
+        if any(context.child(move).generate_legal_captures(to_mask=square)):
+            continue
+        for alternative in board.generate_legal_captures(from_mask=knights, to_mask=square):
+            cover = (board.attacks_mask(alternative.from_square)
+                     & ~chess.BB_KNIGHT_ATTACKS[move.to_square] & pawns)
+            if cover:
+                yield Explanation(
+                    move, "queen_captures_checker_preserving_center_knight",
+                    ("The queen can take the checking bishop safely while the knight keeps a central pawn covered.",
+                     "The king keeps its castling rights."),
+                    bindings=(("pawn", chess.lsb(cover)), ("knight", alternative.from_square)),
+                    lines=((move,), (alternative,)),
+                )
+
+
 def king_evades_rook_check_and_guards_minor_and_pawn(context):
     board = context.board
     color = board.turn

@@ -94,6 +94,7 @@ def quiet_mate_threats(context):
     if board.is_check():
         return
     heavy_pieces = board.pieces(chess.ROOK, board.turn) | board.pieces(chess.QUEEN, board.turn)
+    bishops = board.pieces_mask(chess.BISHOP, board.turn)
     for move in board.generate_legal_moves(from_mask=int(heavy_pieces)):
         if board.is_capture(move) or move in context.checking_moves:
             continue
@@ -107,6 +108,16 @@ def quiet_mate_threats(context):
             (f"After a pass the relocated piece has {passed.san(threat)}.",),
             bindings=(("landing", move.to_square), ("mate_destination", threat.to_square)),
         )
+        if (board.piece_type_at(move.from_square) == chess.QUEEN
+                and not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square]))):
+            after_mate = play(passed, threat)
+            for bishop in chess.scan_forward(after_mate.attackers_mask(board.turn, threat.to_square) & bishops):
+                yield Explanation(
+                    move, "safe_queen_forms_bishop_mate_battery",
+                    ("The queen can reach this square safely and threatens mate with bishop support.",),
+                    bindings=(("bishop", bishop), ("queen", move.to_square), ("mate_destination", threat.to_square)),
+                    lines=((move,),),
+                )
         branches = replies_with_mates(child)
         if branches:
             yield Explanation(

@@ -629,6 +629,16 @@ After White develops the bishop to d3, `...dxc4 Bxc4` opens the d-file for the b
 
 The queue fit includes the investigated disagreements and ply 5, where the revised fit initially lost the previously correct `...c6`. Use a separate database for evaluations that should retain the normal game split. These reviewed positions contribute to the fit. The dataloader recorded all 18 opening positions as checked on 2026-12-06.
 
+### Tallaksen–Carlsen development and the h7 threat
+
+At ply 18, `Bc2` retreats from the f6 knight while keeping the diagonal to h7 and leaving the d-file clear. Removing d4 made `Bd3` almost as attractive, and restoring the original first-block d4 token recovered the separation. When `...Bb4+` follows in the game, `Bd2` preserves the knight's cover of d4 and allows `...Bxd2+ Qxd2`. LC0 preferred `...Qd6` to taking the bishop immediately, preserving a queen recapture on b4 while attacking d4. In the played exchange, the queen should recapture on d2 because the knight still covers d4 and the king retains its castling rights.
+
+`...b5` challenges c4 and frees the c8 bishop. If White accepts both pawn offers in `...b5 cxb5 ...a6 bxa6`, the bishop can take on a6. Removing c4 strongly favored `...b6` instead. After the played `...b6`, long castling places the rook behind the queen on d2. Removing the b2 shelter pawn shifted LC0 to short castling. Once the black bishop develops to b7 and attacks the f3 knight, `Ne5` evades to a square defended by d4 and attacks f7. Removing d4 displaced the knight move.
+
+`Qd3` threatens `Qxh7#` with bishop support if Black passes. The competing queen move to h6 can be taken by the g7 pawn. Moving the bishop away from c2 displaced `Qd3`, and the restored first-block c2 token recovered its lead over `Qh6`. Black's `...g6` blocks the diagonal on a square guarded by both f7 and h7. Moving either the queen or bishop off the diagonal displaced `...g6`.
+
+The nine disagreements at plies 18 through 29 entered the queue fit. All twelve positions were replayed against LC0 and recorded by the dataloader on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -714,7 +724,10 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --for-fit --pgn ../datasets/
   --locator master-00004:3 --locator master-00004:4 --locator master-00004:5 \
   --locator master-00004:6 --locator master-00004:7 --locator master-00004:8 \
   --locator master-00004:9 --locator master-00004:10 --locator master-00004:11 \
-  --locator master-00004:12 --locator master-00004:13 --locator master-00004:14
+  --locator master-00004:12 --locator master-00004:13 --locator master-00004:14 \
+  --locator master-00004:18 --locator master-00004:20 --locator master-00004:21 \
+  --locator master-00004:22 --locator master-00004:23 --locator master-00004:24 \
+  --locator master-00004:26 --locator master-00004:28 --locator master-00004:29
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400 --prioritize-moves
 ```
 
