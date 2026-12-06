@@ -430,6 +430,37 @@ At ply 49, `...Nxc5` wins the pawn while attacking the b3 rook. Moving that rook
 
 The eight disagreements entered the 2,400-epoch queue fit. The updated readout ranks the top T1 move first on all 96 checked positions across both games. The dataloader recorded checks for `master-00002:41` through `:49` on 2026-12-06.
 
+## Carlsen–Brameld rook pressure and knight exchanges
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 50 | Nd4 | 39.54% | 38.29% |
+| 51 | ...Rcc8 | 24.37% | 35.17% |
+| 52 | Nd4 | 41.83% | 43.49% |
+| 53 | ...R5c7 | 47.79% | 37.01% |
+| 54 | Nd4 | 41.08% | 40.72% |
+| 55 | ...Nf5 | 41.75% | 41.64% |
+| 56 | Ra2 | 26.37% | 25.63% |
+| 57 | ...Nxd4 | 26.79% | 26.44% |
+| 58 | Nxd4 | 89.89% | 92.80% |
+| 59 | ...Nxc3 | 28.62% | 28.34% |
+| 60 | Nxc3 | 91.27% | 87.30% |
+| 61 | ...Rxd4 | 67.91% | 68.17% |
+
+At plies 50, 52 and 54, `Nd4` uses the c3 pawn's support, blocks d5 and guards the rook on b3. At ply 50, moving the b3 rook back to b1 flipped the `Nd4`–`c4` margin from +0.278 to −0.364. The first-block b3 swap moved the clean margin to +0.198, and the reciprocal restored +1.388. Removing d5 displaced `Nd4` at plies 50 and 54. At ply 52, moving the a4 knight off the c3 attack to b6 flipped the `Nd4`–`Be3` margin from +0.705 to −2.172. The edited final-block d4 token moved it to −1.881, and the reciprocal restored +0.550.
+
+At ply 51, `...Rcc8` gets the rook off c5 before `Be3` can attack it. At ply 53, that bishop has moved to e3, and `...R5c7` retreats behind the attack while keeping the c8 rook connected. Both retreats retain pressure on c3. Removing the f4 bishop at ply 51 flipped the `Rcc8`–`Ng6` margin from +0.246 to −0.003. The edited final-block c8 token moved the clean margin to −0.567, and the reciprocal restored +0.603. Moving the e3 bishop back to f4 at ply 53 flipped the `R5c7`–`Rc4` margin from +0.224 to −0.501. The final-block c7 swap moved the clean margin to −1.065, and the reciprocal restored +0.788. The rule takes the deepest supported retreat. In the shorter `...R5c6` line, `Nd4` would attack the rook.
+
+At ply 55, `...Nf5` joins the c4 rook's attack on the d4 bishop and keeps the c8 rook connected to c4. Moving the c4 rook to c5 flipped the `Nf5`–`Nc6` margin from +0.593 to −0.347. Its first-block swap moved the margin to −0.350, and the reciprocal restored +0.700. At ply 56, `Ra2` stays behind a3 and adds a defender to the knight on c2. If `...Nxd4 cxd4` follows, the c-file opens and `...Rxc2` is still legal. LC0 prefers `Nxd4` after that bishop capture. Moving the c2 knight to e3 flipped the narrow `Ra2`–`Nd2` margin from +0.004 to −1.352. Its edited first-block token moved the margin to −1.530, and the reciprocal restored +0.685.
+
+At plies 57 and 58, `...Nxd4` takes the bishop and tests the c3 pawn screen. If White plays `cxd4`, `...Rxc2` wins the knight. White can play `Nxd4` and keep c3 in place. At ply 57, moving the c4 rook to c5 displaced `...Nxd4`. Its edited first-block token flipped the margin against `...h5` from +0.462 to −0.268, and the reciprocal restored +0.716. At ply 58, moving both rooks off the c-file reduced the `Nxd4`–`cxd4` margin from +5.265 to +2.095. The edited final-block d4 token alone moved the clean margin to +4.688. The knight recapture also removes a fork on c2 and b5.
+
+At ply 59, `...Nxc3` removes the d4 knight's pawn defender. After `Nxc3`, Black can capture the d4 knight with `...Rxd4`. Moving that knight to e2 flipped the `Nxc3`–`R4c5` margin from +0.412 to −5.193. Moving the c4 rook to c5 flipped it to −0.139. Its edited first-block token moved the clean margin to −0.435, and the reciprocal gave −0.143. The final-block c3 swap after the same edit moved the clean margin to −1.114 and recovered +1.424 in the reciprocal direction.
+
+At ply 60, `Nxc3` removes the fork on the b1 knight and b5 rook. Removing the c3 knight changed the `Nxc3`–`Rxa5` margin from +4.431 to −0.020. The edited first-block c3 token moved it to −0.046, and the reciprocal restored +4.577. At ply 61, `...Rxd4` wins one knight and clears the c-file for the c8 rook to attack the other. Moving the c8 rook to a8 reduced the `Rxd4`–`Rxc3` margin from +0.940 to +0.118. The edited first-block c8 token moved the clean margin to +0.014. The reciprocal swap remained near a tie at +0.048.
+
+All twelve disagreements entered the 2,400-epoch queue fit. The updated readout matched all 108 checked positions across the two games. The dataloader recorded checks for `master-00002:50` through `:61` on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -480,7 +511,11 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00002:35 --locator master-00002:36 --locator master-00002:37 \
   --locator master-00002:38 --locator master-00002:41 --locator master-00002:42 \
   --locator master-00002:43 --locator master-00002:44 --locator master-00002:45 \
-  --locator master-00002:46 --locator master-00002:48 --locator master-00002:49
+  --locator master-00002:46 --locator master-00002:48 --locator master-00002:49 \
+  --locator master-00002:50 --locator master-00002:51 --locator master-00002:52 \
+  --locator master-00002:53 --locator master-00002:54 --locator master-00002:55 \
+  --locator master-00002:56 --locator master-00002:57 --locator master-00002:58 \
+  --locator master-00002:59 --locator master-00002:60 --locator master-00002:61
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400
 ```
 
