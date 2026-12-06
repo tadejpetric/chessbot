@@ -44,6 +44,7 @@ for match in analysis.matches:
 | Recapture geometry, queen retreats, and rook exchanges | [material.py](rules/material.py) · [opening.py](rules/opening.py) | [Exchanges on the d-file](#exchanges-on-the-d-file) |
 | Restricting a knight and trading the last bishops | [opening.py](rules/opening.py) · [material.py](rules/material.py) | [The final exchanges](#the-final-exchanges) |
 | King activity in the minor-piece endgame | [endgame.py](rules/endgame.py) | [King activity](#king-activity) |
+| Central pawn contact and pawn attacks on knights | [opening.py](rules/opening.py) | [Carlsen–Brameld opening](#carlsenbrameld-opening) |
 
 ## First queue sample
 
@@ -258,12 +259,42 @@ After both sides are down to knights and pawns, T1 leads with an inward king mov
 
 The dataloader recorded checks for plies 34 through 45 on 2026-12-06. These finish all 46 recorded half-moves of Edvardsen–Carlsen, Gausdal 2001. The source PGN records a draw after `23...Ke7`.
 
-A fresh full-game collection verified unique top-move agreement on all 46 pre-move positions. Mean policy KL on the game was 0.496, WDL KL was 0.0081, and moves-left mean absolute error was 5.31. The queue fit includes 41 of the game's positions and seven earlier case-study roots. The remaining five game positions were checked without adding them to the fit. Use a fresh database to reproduce the game replay with the shipped readout.
+A fresh full-game collection verified unique top-move agreement on all 46 pre-move positions. In the first game's completed fit, mean policy KL on the game was 0.496, WDL KL was 0.0081, and moves-left mean absolute error was 5.31. That fit included 41 of the game's positions and seven earlier case-study roots. The remaining five game positions were checked without adding them to the fit. Use a fresh database to reproduce the game replay with the shipped readout.
 
 ```sh
 python corpus.py --db /tmp/lc0-full-first-game.sqlite collect --pgn ../datasets/lc0-positions/master-games.pgn --limit-games 1
 python corpus.py --db /tmp/lc0-full-first-game.sqlite evaluate results/queue-readout.json --split train
 ```
+
+## Carlsen–Brameld opening
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 0 | d4 | 23.78% | 28.51% |
+| 1 | ...e5 | 77.79% | 73.94% |
+| 2 | e5 | 92.37% | 85.98% |
+| 3 | ...Nd5 | 92.63% | 82.50% |
+| 4 | c4 | 37.26% | 33.57% |
+| 5 | ...d6 | 88.40% | 71.73% |
+| 6 | c4 | 67.23% | 29.34% |
+| 7 | ...dxe5 | 73.40% | 70.80% |
+| 8 | c4 | 41.32% | 31.77% |
+
+The previous fit already agreed at plies 0, 6, and 8. Only the six disagreements were added to the fit. The updated readout also retained unique top-move agreement on all 46 positions of Edvardsen–Carlsen.
+
+At ply 1 after the played `1.e4`, exchanging the roles of the d- and e-pawns on the current board made `...d5` first. The T1 `e5`–`d5` margin changed from +3.972 to −4.583. Copying the final e5 token from the edited run changed the clean margin to −0.675, and the reciprocal swap restored +0.173. The rule recognizes a two-square advance directly in front of an opposing central pawn. It checks for a legal en passant reply before matching.
+
+At ply 2, the e4 pawn steps out of the f6 knight's attack and attacks the knight from e5. Moving the knight to h6 changed the T1 `e5`–`d4` margin from +5.707 to −4.960. The edited first-block f6 token moved the clean margin to −3.504, and the reciprocal swap restored +2.643. Moving Black's d7 pawn to d6 also displaced `e5`, which would then allow `...dxe5`. The rule checks both the counterattack and immediate legal captures of the advancing pawn.
+
+At ply 3, `...Nd5` moves the attacked knight to its own half of the center. Moving White's c-pawn to c4 made `...Ng8` first. The `Nd5`–`Ng8` margin changed from +3.910 to −5.580. Copying the edited c4 token after block 1 moved the clean margin to −5.456, and the reciprocal swap restored +4.278. The rule checks that the central landing square allows no immediate legal capture.
+
+At ply 4, `c4` attacks the central knight next to White's e5 pawn. Moving the knight to b6 flipped the `c4`–`d4` margin from +0.163 to −4.190. The first-block d5 token swap moved the clean margin to −4.040, and the reciprocal restored +0.973. A b-pawn on b5 could take on c4 and displaced the advance. The b6 pawn control preserved `c4` as first choice. The new feature applies when the same-file central pawn advance is also available. The earlier flank rule covers plies 6 and 8, where White's d-pawn has already advanced.
+
+At ply 5, `...d6` attacks the e5 pawn with queen and pawn support available on d6. Moving e5 to f5 reduced the d6 logit from +2.432 to +0.007 and displaced it as the first choice. Swapping the edited final d6 token reduced the clean `d6`–`c5` margin from +4.795 to +1.682, and the reciprocal restored +5.090. The rule recognizes a supported advance from a central file. The ordinary flank feature now distinguishes an unavailable pawn advance from a file occupied by a friendly non-pawn. In a ply-5 board edit that exchanged the d5 knight and d7 pawn, the model's `...c5` logit rose from −2.363 to +2.317.
+
+At ply 7, `...dxe5` removes the advanced pawn despite the possibility of a recapture. Removing e5 changed its margin against `...Bf5` from +2.276 to −1.963. The edited e5 token after block 1 moved the clean margin to −1.939, and the reciprocal restored +2.236. Moving the f3 knight home preserved the preference. The rule recognizes the pawn capture in its own side of the center.
+
+The dataloader recorded checks for `master-00002:0` through `:8` on 2026-12-06.
 
 ## Evaluate games
 
@@ -301,7 +332,9 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00001:32 --locator master-00001:33 --locator master-00001:34 \
   --locator master-00001:36 --locator master-00001:37 --locator master-00001:39 \
   --locator master-00001:41 --locator master-00001:42 --locator master-00001:43 \
-  --locator master-00001:44 --locator master-00001:45
+  --locator master-00001:44 --locator master-00001:45 \
+  --locator master-00002:1 --locator master-00002:2 --locator master-00002:3 \
+  --locator master-00002:4 --locator master-00002:5 --locator master-00002:7
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 800
 ```
 
