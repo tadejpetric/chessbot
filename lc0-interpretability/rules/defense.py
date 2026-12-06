@@ -109,3 +109,36 @@ def rook_backed_knight_screens_queen_exchange(context):
                     bindings=(("knight", move.to_square), ("rook", rook_reply.from_square)),
                     lines=((move, take, rook_reply), (exchange, recapture)),
                 )
+
+
+def rook_lifts_to_guard_pawn_attacked_by_knight(context):
+    board = context.board
+    color = board.turn
+    pawns = board.pieces_mask(chess.PAWN, color)
+    rooks = board.pieces_mask(chess.ROOK, color)
+    knights = board.pieces_mask(chess.KNIGHT, not color)
+    forward = 8 if color else -8
+    if not knights or pawns.bit_count() < 3:
+        return
+    for move in board.generate_legal_moves(from_mask=rooks):
+        source, target = move.from_square, move.to_square
+        if chess.square_file(source) != chess.square_file(target) or (target - source) * forward <= 0:
+            continue
+        ahead = target + forward
+        if not 0 <= ahead < 64 or not pawns & chess.BB_SQUARES[ahead]:
+            continue
+        side_pawns = pawns & chess.BB_KING_ATTACKS[target] & chess.BB_RANKS[chess.square_rank(target)]
+        if side_pawns.bit_count() != 2:
+            continue
+        undefended = chess.SquareSet(pawn for pawn in chess.scan_forward(side_pawns)
+                                    if not board.attackers_mask(color, pawn))
+        child = context.child(move)
+        for take in child.generate_legal_captures(from_mask=knights, to_mask=int(undefended)):
+            reply = chess.Move(target, take.to_square)
+            if reply in play(child, take).legal_moves:
+                yield Explanation(
+                    move, "rook_lifts_to_guard_pawn_attacked_by_knight",
+                    ("The rook guards the attacked pawn from the side while staying behind its own file's pawn.",),
+                    bindings=(("rook", target), ("pawn", take.to_square), ("attacking_knight", take.from_square)),
+                    lines=((move, take, reply),),
+                )

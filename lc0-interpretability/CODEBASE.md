@@ -404,6 +404,32 @@ The existing rules picked `...Bxc2` at ply 39 and `Nxc2` at ply 40. Moving the e
 
 The five disagreements entered the queue fit. At 800 epochs the fitted readout still ranked the bishop exchange first at plies 34 and 35. At 2,400 epochs it matches all 87 checked positions across the two games. The dataloader recorded checks for `master-00002:34` through `:40` on 2026-12-06.
 
+## Carlsen–Brameld queenside pressure after the queen exchange
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 41 | ...Na4 | 49.71% | 39.99% |
+| 42 | Rb3 | 60.21% | 60.04% |
+| 43 | ...b6 | 27.00% | 26.72% |
+| 44 | c4 | 22.94% | 22.50% |
+| 45 | ...c5 | 50.23% | 50.15% |
+| 46 | dxc5 | 39.27% | 39.07% |
+| 47 | ...bxc5 | 93.14% | 79.24% |
+| 48 | c4 | 24.66% | 20.72% |
+| 49 | ...Nxc5 | 49.00% | 48.91% |
+
+At ply 41, `...Na4` attacks the undefended c3 pawn. Removing c3 flipped the `Na4`–`h5` margin from +1.330 to −0.783. The edited first-block c3 token moved the clean margin to −1.092, and the reciprocal restored +1.437. At ply 42, `Rb3` covers a3 and c3 from the side while staying behind b4. The legal line `...Nxc3 Rxc3` shows how it answers the threat. Moving the knight back to b6 lowered the `Rb3` logit from +2.081 to −1.967. The edited final-block b3 token moved its margin against `c4` from +1.213 to −2.514, and the reciprocal restored +5.711.
+
+At ply 43, `...b6` prepares `...c5` under the c8 rook. After the break, the b6 pawn can recapture if either the b4 or d4 pawn takes on c5. Moving the rook from c8 to e8 flipped the `b6`–`h5` margin from +0.239 to −0.869. Moving the white rook back to b1 gave `...Nxc3` first place, and the edited final-block b6 token moved the original margin to −1.240. At ply 45, Black can now play `...c5` with that pawn support. Restoring the b6 pawn to b7 flipped the `c5`–`h5` margin from +0.930 to −4.082. The first-block b6 swap moved it to −4.337, and the reciprocal restored +0.165. Moving the c8 rook reduced the margin and kept `...c5` first.
+
+At plies 44 and 48, `c4` leaves the a4 knight's attack under cover from d2. If `...dxc4` follows, the knight can recapture. Moving the d2 knight to f3 flipped the respective margins against the clean runners-up from +0.527 and +0.572 to −1.886 and −2.777. The edited first-block d2 token moved the clean margins to −1.273 and −2.024. Reciprocal swaps restored +0.686 and +0.751. Moving the a4 knight away also displaced `c4` on both roots.
+
+At ply 46, `dxc5` frees d4 for the c2 knight and keeps `bxc5` available if Black takes with the a4 knight. Moving the a4 knight to b8 flipped the `dxc5`–`bxc5` margin from +0.231 to −1.102, and the edited first-block a4 token moved it to −0.326. Moving the c2 knight to e3 also flipped the margin, to −0.073. At ply 47, the existing central-pair rule already found `...bxc5`. After the alternative `...Nxc5`, LC0 gave first place to `dxc5`, which takes the knight with a pawn.
+
+At ply 49, `...Nxc5` wins the pawn while attacking the b3 rook. Moving that rook back to b1 flipped the `Nxc5`–`Rxc5` margin from +0.439 to −1.292. The edited first-block b3 token moved the clean margin to −0.423, and the reciprocal restored +1.241. After `...Nxc5`, LC0 gives `Rb5` first place. After `...Rxc5`, LC0 gives White time for `Nd4`.
+
+The eight disagreements entered the 2,400-epoch queue fit. The updated readout ranks the top T1 move first on all 96 checked positions across both games. The dataloader recorded checks for `master-00002:41` through `:49` on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -452,7 +478,9 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00002:29 --locator master-00002:30 --locator master-00002:31 \
   --locator master-00002:32 --locator master-00002:33 --locator master-00002:34 \
   --locator master-00002:35 --locator master-00002:36 --locator master-00002:37 \
-  --locator master-00002:38
+  --locator master-00002:38 --locator master-00002:41 --locator master-00002:42 \
+  --locator master-00002:43 --locator master-00002:44 --locator master-00002:45 \
+  --locator master-00002:46 --locator master-00002:48 --locator master-00002:49
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400
 ```
 

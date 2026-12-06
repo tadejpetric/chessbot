@@ -507,6 +507,53 @@ def bishop_pins_knight_pressuring_center_to_rook(context):
                     )
 
 
+def flank_knight_threatens_undefended_pawn(context):
+    board = context.board
+    color = board.turn
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    edge = chess.BB_FILE_A | chess.BB_FILE_H
+    for move in board.generate_legal_moves(from_mask=knights, to_mask=edge):
+        if board.is_capture(move):
+            continue
+        square = move.to_square
+        threats = chess.BB_KNIGHT_ATTACKS[square] & enemy_pawns & ~board.attacks_mask(move.from_square)
+        if not threats:
+            continue
+        child = context.child(move)
+        if any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[square])):
+            continue
+        for pawn in chess.scan_forward(threats):
+            if not child.attackers_mask(not color, pawn):
+                yield Explanation(
+                    move, "flank_knight_threatens_undefended_pawn",
+                    ("The knight reaches the edge safely and attacks an undefended pawn.",),
+                    bindings=(("knight", square), ("pawn", pawn)),
+                    lines=((move,),),
+                )
+
+
+def knight_takes_pawn_with_tempo_against_rook(context):
+    board = context.board
+    color = board.turn
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    enemy_rooks = board.pieces_mask(chess.ROOK, not color)
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    for move in board.generate_legal_captures(from_mask=knights, to_mask=enemy_pawns):
+        landing = chess.BB_SQUARES[move.to_square]
+        threatened = chess.BB_KNIGHT_ATTACKS[move.to_square] & enemy_rooks
+        if not threatened:
+            continue
+        child = context.child(move)
+        if not any(child.generate_legal_captures(to_mask=landing)):
+            yield Explanation(
+                move, "knight_takes_pawn_with_tempo_against_rook",
+                ("The knight wins the pawn and attacks an opposing rook.",),
+                bindings=(("knight", move.to_square), ("opposing_rook", chess.lsb(threatened))),
+                lines=((move,),),
+            )
+
+
 def supported_knight_attacks_bishop_in_center(context):
     board = context.board
     color = board.turn
