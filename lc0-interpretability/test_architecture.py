@@ -21,6 +21,29 @@ from suite_cases import CASES, load_boards
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_queens_gambit_center_exchanges_and_pawn_cover(self):
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        cases = (
+            ("rnbq1rk1/ppp1bppp/4pn2/3p4/2PP4/2NBPN2/PP3PPP/R1BQK2R b KQ - 4 6",
+             "d5c4", "pawn_exchanges_to_open_queen_file", ("d5c4", "d3c4")),
+            ("r1bq1rk1/pppnbppp/4pn2/3p4/2PP4/2NBPN2/PP3PPP/R1BQK2R w KQ - 5 7",
+             "b2b3", "flank_pawn_opens_bishop_and_backs_exchange", ("b2b3", "d5c4", "b3c4")),
+            ("r1bq1rk1/pppnbppp/4pn2/8/2PPp3/2NB1N2/PP3PPP/R1BQK2R w KQ - 0 8",
+             "c3e4", "knight_takes_center_pawn_to_keep_bishop", ("c3e4", "f6e4", "d3e4")),
+        )
+        for fen, choice, rule, line in cases:
+            with self.subTest(rule=rule):
+                board = chess.Board(fen)
+                analysis = analyze(board)
+                prediction = model.predict((move.uci() for move in board.legal_moves),
+                                           Features.from_analysis(analysis))
+                self.assertEqual(prediction.best_move, choice)
+                self.assertTrue(any(match.rule == rule and
+                                    tuple(chess.Move.from_uci(move) for move in line) in match.lines
+                                    for match in analysis.matches))
+                for move in line:
+                    board.push_uci(move)
+
     def test_queue_opening_prefers_a_supported_pawn_that_frees_the_bishop(self):
         board = chess.Board()
         model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")

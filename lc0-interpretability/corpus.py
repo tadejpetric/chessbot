@@ -74,11 +74,13 @@ def game_split(game_hash, name):
     return {0: "test", 1: "validation"}.get(bucket, "train")
 
 
-def collect(db, path, weights, stride, fixtures, limit, *, locators=None):
+def collect(db, path, weights, stride, fixtures, limit, *, locators=None, for_fit=False):
     from network import Network, encode
 
     model = None
     visited = added = 0
+    if for_fit and not locators:
+        raise ValueError("Collect explicit queue locators when opting a game into the fit")
     requested = CASE_PLIES if fixtures else locators
     pending = set(requested or ())
     with path.open(encoding="utf-8-sig") as file:
@@ -105,7 +107,7 @@ def collect(db, path, weights, stride, fixtures, limit, *, locators=None):
             with db:  # Completed games survive interruption. Partial games roll back.
                 db.execute("INSERT OR IGNORE INTO games VALUES (?,?,?,?,?)",
                            (game_id, name, root, sequence, game_split(game_id, name)))
-                if name in CASE_PLIES:
+                if for_fit or name in CASE_PLIES:
                     db.execute("UPDATE games SET split='train' WHERE id=?", (game_id,))
                 existing = {p for p, in db.execute("SELECT ply FROM samples WHERE game=?", (game_id,))}
                 missing = selected - existing
@@ -241,6 +243,35 @@ def training_snapshot(db, version):
     return {"positions": count, "sha256": fingerprint.hexdigest()}
 
 
+def prioritize_moves(model, training_examples):
+    """Keep good alternatives and correct clear ranking errors in the policy readout."""
+    for _ in range(160):
+        changed = False
+        for target, features, _, _, _ in training_examples:
+            peak = max(target.policy.values())
+            good = [move for move, prior in target.policy.items() if peak - prior <= 0.03]
+            others = [move for move, prior in target.policy.items() if peak - prior > 0.03]
+            if not others:
+                continue
+            scores = {move: model.policy_score(features.moves.get(move, {})) for move in target.policy}
+            winner = max(good, key=scores.__getitem__)
+            rival = max(others, key=scores.__getitem__)
+            shortfall = 0.15 - (scores[winner] - scores[rival])
+            if shortfall <= 1e-6:
+                continue
+            terms = features.moves.get(winner, {}).copy()
+            for name, activation in features.moves.get(rival, {}).items():
+                terms[name] = terms.get(name, 0.) - activation
+            squared = sum(activation ** 2 for activation in terms.values())
+            if not squared:
+                continue
+            for name, activation in terms.items():
+                model.policy[name] = model.policy.get(name, 0.) + shortfall * activation / squared
+            changed = True
+        if not changed:
+            break
+
+
 def save_model(path, data):
     with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
         tmp = Path(file.name)
@@ -280,9 +311,13 @@ def main():
     gather.add_argument("--limit-games", type=positive_int)
     gather.add_argument("--locator", action="append", type=parse_locator, metavar="DATASET_ID:PLY",
                         help="collect exactly this queue position from --pgn (repeatable)")
+    gather.add_argument("--for-fit", action="store_true",
+                        help="include the explicitly located games in this database's training split")
     fit = sub.add_parser("fit")
     fit.add_argument("model", type=Path)
     fit.add_argument("--epochs", type=positive_int, default=20)
+    fit.add_argument("--prioritize-moves", action="store_true",
+                     help="correct clear policy ranking errors after fitting the readout")
     score = sub.add_parser("evaluate")
     score.add_argument("model", type=Path)
     score.add_argument("--split", choices=("train","validation","test"), default="validation")
@@ -295,6 +330,8 @@ def main():
         from network import WEIGHTS
         weights = args.weights or WEIGHTS
         locators = None
+        if args.for_fit and not args.locator:
+            parser.error("--for-fit requires explicit --locator arguments")
         if args.locator:
             if args.pgn is None or args.limit_games is not None or args.stride != 1:
                 parser.error("--locator requires --pgn and cannot be combined with --limit-games or a larger --stride")
@@ -304,7 +341,7 @@ def main():
     with closing(open_store(args.db, weights)) as db:
         if args.command == "collect":
             collect(db, args.pgn or DATASET / "master-games.pgn", weights,
-                    args.stride, args.cases, args.limit_games, locators=locators)
+                    args.stride, args.cases, args.limit_games, locators=locators, for_fit=args.for_fit)
             return
         version = rule_version()
         identity = db.execute("SELECT version FROM metadata WHERE id=1").fetchone()[0]
@@ -318,8 +355,11 @@ def main():
             for epoch in range(args.epochs):
                 for target, features, _, _, _ in examples(db, "train", version):
                     model.update(target, features, 0.3 / math.sqrt(1 + epoch))
+            if args.prioritize_moves:
+                prioritize_moves(model, list(examples(db, "train", version)))
             save_model(args.model, dict(schema=1, teacher=json.loads(identity), rules=version,
-                                        epochs=args.epochs, training=training_snapshot(db, version),
+                                        epochs=args.epochs, prioritize_moves=args.prioritize_moves,
+                                        training=training_snapshot(db, version),
                                         baseline=asdict(base), weights=asdict(model)))
         else:
             data = json.loads(args.model.read_text())

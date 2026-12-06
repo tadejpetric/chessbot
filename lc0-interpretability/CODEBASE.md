@@ -619,6 +619,16 @@ At ply 54, `Qe3` and `Qe2` both press e7. `Qe3` also retains queen cover of f4. 
 
 The ten disagreements entered the queue fit. The dataloader recorded checks for `master-00003:44` through `:54` on 2026-12-06. These finish all 55 Carlsen–Fant positions, alongside all 70 Carlsen–Brameld positions and all 46 Edvardsen–Carlsen positions. The source PGN records a White win after `28.Qe3`.
 
+### Tallaksen–Carlsen opening
+
+The Queen's Gambit opening in `master-00004:0` through `:17` adds rules for pawn support, development, and central exchanges. `...c6` protects d5 while keeping the c8 bishop's diagonal open. `Nf3` covers d4 and clears a square for castling. At ply 4, `Nc3` is also a sound move and nearly tied with `Nf3`. `Bg5` pins the knight that covers d5 to the queen. Returning the knight to g8 reversed LC0's preference, and patching its original first-block token into that edit restored the order.
+
+`...b6` opens a path for the blocked c8 bishop and supports a later `...c5`. Moving the c8 bishop away reversed LC0's preference, and restoring its original first-block token recovered the order. White's `b3` opens a path for the c1 bishop and provides a pawn recapture after `...dxc4`. Removing either pawn involved in that exchange reversed LC0's preference at both White roots. Black can castle when e6 already covers the exchange on d5.
+
+After White develops the bishop to d3, `...dxc4 Bxc4` opens the d-file for the black queen to attack d4. Moving the bishop back to f1 or moving the queen to e8 weakened the preference for the exchange. `...dxe4` takes the advanced pawn with the knight ready to recapture. White can then play `Nxe4` and keep the bishop after `...Nxe4 Bxe4`. Moving the f6 knight off its defensive square flipped the order of the two White captures.
+
+The queue fit includes the investigated disagreements and ply 5, where the revised fit initially lost the previously correct `...c6`. Use a separate database for evaluations that should retain the normal game split. These reviewed positions contribute to the fit. The dataloader recorded all 18 opening positions as checked on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -646,7 +656,7 @@ python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/seven.json
 python corpus.py --db /tmp/lc0-seven.sqlite evaluate /tmp/seven.json --split train
 ```
 
-Add the investigated queue roots that needed a correction to reproduce the queue readout.
+Add the investigated queue roots that needed a correction to reproduce the queue readout. Queue fitting uses a final ranking pass that accepts choices within three percentage points of LC0's top move. For a reviewed game assigned to the test or validation split by the default hash, `--for-fit` opts its explicit locators into training in this database.
 
 ```sh
 python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positions/master-games.pgn \
@@ -700,7 +710,12 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00003:46 --locator master-00003:47 --locator master-00003:48 \
   --locator master-00003:49 --locator master-00003:50 --locator master-00003:51 \
   --locator master-00003:52 --locator master-00003:53 --locator master-00003:54
-python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400
+python corpus.py --db /tmp/lc0-seven.sqlite collect --for-fit --pgn ../datasets/lc0-positions/master-games.pgn \
+  --locator master-00004:3 --locator master-00004:4 --locator master-00004:5 \
+  --locator master-00004:6 --locator master-00004:7 --locator master-00004:8 \
+  --locator master-00004:9 --locator master-00004:10 --locator master-00004:11 \
+  --locator master-00004:12 --locator master-00004:13 --locator master-00004:14
+python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400 --prioritize-moves
 ```
 
 For another sample, `--stride 16` takes plies 0, 16, 32 and so on. The default stride of 1 collects every position preceding a played move. Omit the game limit to read the whole PGN. Re-running collection can extend the sample at a denser stride.

@@ -75,11 +75,12 @@ class Readout:
     value_bias: list[float] = field(default_factory=lambda: [0., 0., 0.])
     length_bias: float | None = None
 
+    def policy_score(self, terms):
+        return sum(self.policy.get(name, 0.) * activation for name, activation in terms.items())
+
     def predict(self, moves, features):
         moves = tuple(moves)
-        logits = [sum(self.policy.get(name, 0.) * activation
-                      for name, activation in features.moves.get(move, {}).items())
-                  for move in moves]
+        logits = [self.policy_score(features.moves.get(move, {})) for move in moves]
         value = self.value_bias.copy()
         length = self.length_bias
         for name, activation in features.position.items():
