@@ -1,0 +1,36 @@
+"""Explicit rule registry. Order determines the displayed witness for equal proofs of one move."""
+
+import chess
+
+from . import defense, material, mates, opening, rook_bishop
+from .core import When, evaluate
+
+
+def has_heavy_piece(context):
+    board = context.board
+    return bool((board.rooks | board.queens) & board.occupied_co[board.turn])
+
+
+def in_check(context):
+    return context.board.is_check()
+
+
+def can_fork_queen(context):
+    board = context.board
+    return bool(board.knights & board.occupied_co[board.turn] and
+                board.queens & board.occupied_co[not board.turn])
+
+
+RULES = (
+    mates.immediate_mates,
+    When(has_heavy_piece, (rook_bishop.matches, mates.sacrifices_for_mate, mates.quiet_mate_threats)),
+    When(in_check, (defense.only_safe_evasion,)),
+    When(can_fork_queen, (material.royal_knight_forks,)),
+    material.captures_against_pinned_defenders,
+    opening.supported_center_pawn_advance,
+    opening.flank_pawn_contests_center,
+)
+
+
+def analyze(board, rules=RULES):
+    return evaluate(board, rules)

@@ -1,0 +1,8 @@
+[1m[31m       _
+|   _ | |
+|_ |_ |_|[0m v0.34.0-dev+git.unknown built Dec  6 2026
+Loading weights file from: /home/tadej/programming/ai/chess/nets/t3-512x15x16h-distill2-swa-03477500.pb.gz
+BLAS vendor: OpenBLAS.
+OpenBLAS [OpenBLAS 0.3.21  USE64BITINT DYNAMIC_ARCH NO_AFFINITY Zen MAX_THREADS=512].
+OpenBLAS found 8 Zen core(s).
+BLAS max batch size is 256.

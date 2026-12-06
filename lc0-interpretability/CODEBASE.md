@@ -1,0 +1,137 @@
+# Working in the Lc0 interpretability codebase
+
+Use `rules.analyze(board)` for all matching evidence, `reasoning.choose_move(board)` for a score-free move, and a fitted `Readout` for predictions over all legal moves. All three consume the same chess logic. [Architecture](ARCHITECTURE.md)
+
+## Local Git
+
+The workspace uses `.git-local` for repository metadata because its standard `.git` path is mounted read-only. Run Git commands from the workspace root with `git --git-dir=.git-local`. Commit verified batches on `master`, for example after investigating a full game. The queue CSV is tracked with the rules and readouts so the recorded checks are included in those commits.
+
+## Add a strategy
+
+1. Replay the sample with its history. Inspect the root policy, root WDL, candidate rivals and plausible replies. Record the dataset ID, ply, checkpoint and a control that changes the proposed chess relation. The experiment runner accepts a target that differs from the played move or the model winner. Set a case's `rule=None` to investigate an unproved target. Set `expect_target_policy=True` or name an expected proof for regression fixtures. [Case specifications](suite_cases.py) · [Probe workflow](NETWORK-INTERPRETATION.md)
+2. Add a function to the relevant module in `rules/` or create a sibling module. Its signature is `rule(context) -> Iterable[Explanation]`. Bind chess roles dynamically. Emit each reusable fact as soon as its conditions hold, including facts about inferior moves. Assign a proof strength only after verifying the claimed consequence. Every witness line starts at the input board and can be replayed there. Refutations can start with the rejected alternative. A hypothetical pass can explain a threat in prose while actual defenses supply legal witness lines.
+3. Register the function or a family of functions in `rules/__init__.py`. The registry can group a whole family under `When(condition, rules)`. Put reusable dependencies in ordinary functions called through `context.query(function, *hashable_args)`. Return immutable reusable values such as tuples from cached queries. Treat the input and `context.child(move)` as read-only. For deeper history-sensitive lines, copy the child with its stack. The stackless `geometry.play` helper is for purely tactical exploration.
+4. Add a test of the feature, a counterexample, and any claimed proof lines. Include the case provenance and what the control changes. Exercise color reflection where the relation is symmetric. Keep position-specific squares, histories and dataset IDs in fixtures or evidence reports. Future endgame probes can emit tagged tablebase facts under the applicable probe conditions.
+5. Refit and compare validation errors using cached labels. Inspect counterexamples by game and ply, and test a causal explanation with the instrumented network. The stable feature ID is the join between runtime matches, coefficients and recorded experimental evidence.
+
+A caller can inspect the concrete square bindings and every matching rule independently of the chooser.
+
+```python
+from position import case_board
+from rules import analyze
+
+board = case_board()
+analysis = analyze(board)
+for match in analysis.matches:
+    if match.move == board.parse_san("Rxf7+"):
+        print(match.rule, match.bindings, match.lines)
+```
+
+| Existing family | Source | Evidence |
+|---|---|---|
+| Rook capture opening a bishop check | [rook_bishop.py](rules/rook_bishop.py) | [Morphy study](README.md) |
+| Immediate mate, quiet threat and checking sacrifice | [mates.py](rules/mates.py) | [Suite](SUITE.md) |
+| Check evasions and refutations | [defense.py](rules/defense.py) | [Suite](SUITE.md) |
+| Royal fork and pinned recapturers | [material.py](rules/material.py) | [Suite](SUITE.md) |
+| Supported central pawn advance that frees a bishop | [opening.py](rules/opening.py) | [First queue sample](#first-queue-sample) |
+| Flank pawn contests an opposing central advance | [opening.py](rules/opening.py) | [After 1.d4 Nf6](#after-1d4-nf6) |
+
+## First queue sample
+
+`dataloader.py next` returned `master-00001:0`, the starting position. The game move is `d2d4`. Native LC0 `policyhead` and the instrumented T1 forward pass independently ranked it first. The T1 policy assigned 23.78% to `d4` and 19.58% to `Nf3`. The seven-case Python readout assigned 5% to every legal move.
+
+The board interventions replaced only current piece planes. The primary comparison uses the raw logit difference for `d4` and `e4`. Both moves remain legal in these edits.
+
+| Edit | LC0 first choice | `d4` logit | `e4` logit | Margin |
+|---|---|---:|---:|---:|
+| Clean | d4 | 1.584 | 0.722 | +0.862 |
+| Replace the d1 queen with a rook | d4 | 1.329 | 0.273 | +1.056 |
+| Replace the d1 queen with a bishop | e4 | 0.497 | 0.952 | −0.455 |
+| Remove the c1 bishop | e4 | 0.622 | 0.852 | −0.230 |
+| Remove the f1 bishop | d4 | 0.877 | −0.151 | +1.028 |
+
+Swapping the d1 token after block 1 from the bishop replacement into the clean run moved the margin from +0.862 to −0.183. The reciprocal swap restored the edited margin from −0.455 to +0.872. Swapping the final d4 token from the c1-removal run reduced the clean margin to +0.154. The reciprocal swap raised the removal margin from −0.230 to +0.545. The f1-removal control also affected the final d4 token, taking the clean margin to +0.281, although its full board edit increased the margin. Individual attention-message swaps from the edited d1 and c1 tokens had maximum absolute effects of 0.062 and 0.016 on the clean margin across the tested receivers. The token swaps localize effects of the edits on this board. A circuit that implements both chess conditions across positions remains unverified.
+
+The Python rule recognizes a legal two-square pawn advance into the center that opens a friendly bishop diagonal and lands under rook or queen support from the back rank. Those conditions hold for `d4` on the clean board and in the rook control. The queue readout gives the rule a coefficient of +0.404 from a fit on this root and the seven earlier case positions. It ranks `d4` first at 7.31%, leaving the other 19 legal moves tied at 4.88%. The board edits probe the rule's prerequisites. Separate rules would be needed to rank the alternatives on the edited boards.
+
+The dataloader recorded the check on 2026-12-06.
+
+Run the prediction from this directory.
+
+```sh
+python reasoning.py --model results/queue-readout.json \
+  --fen 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+```
+
+## After 1.d4
+
+On `master-00001:1`, both the queue readout and native LC0 `policyhead` selected `1...d5`. The T1 policy assigned 43.46% to `d5` and 37.77% to the game move `Nf6`. The existing rule matched the supported pawn advance. T1 still ranked `d5` first with the c8 bishop removed or the d8 queen replaced by a bishop. The two conditions from the earlier investigation therefore did not control the outcome of those edits. This sample required no rule change and was left out of the fit.
+
+## After 1.d4 Nf6
+
+On `master-00001:2`, the prior readout tied all legal moves. Native `policyhead` and the instrumented T1 both chose `c4`, which the T1 policy gave 34.53% against 20.91% for the game move `Nf3`. The encoder used the actual two-ply history. The interventions changed the current piece planes.
+
+| Edit | T1 first choice | `c4` minus `Nf3` logit |
+|---|---|---:|
+| Clean | c4 | +0.502 |
+| Remove the d7 pawn | Nf3 | −0.900 |
+| Advance the d7 pawn to d6 | Nf3 | −2.310 |
+| Remove the h7 pawn | c4 | +0.302 |
+| Move the f6 knight to h6 | e4 | −1.957 |
+| Move the f6 knight to b6 | e4 | −0.971 |
+| Move the d4 pawn to d3 | e4 | +1.548 |
+
+The last row shows why the margin and the winner both matter. The d3 pawn enables `dxe4` after `e4 Nxe4`, and the T1 logit for `e4` rises from −2.144 to +1.817, ahead of `c4` at +1.763.
+
+Replacing the clean d7 token after block 1 with the pawn-removal donor moved the margin to −0.735. The reciprocal swap restored it to +0.498. Swapping the final c4 token from the same donor moved the clean margin to −0.732 and the reciprocal swap restored the edited margin to +0.332. The h6-knight edit moved the margin to −1.957, and its final c4 token alone moved the clean margin to −2.023. The reciprocal c4 swap in that edit restored the `c4`–`Nf3` margin to +0.840. These probes locate effects of the two edits on the move score for this position.
+
+The Python rule recognizes a legal flank pawn advance that contests an opposing central pawn's two-square advance when the adjacent central advance would allow an immediate knight capture without a legal recapture. The resulting readout ranks `c4` first at 6.77%. The remaining moves tie at 3.45%. The controls test the rule's prerequisites. The rule does not supply a separate preference for `Nf3` or `e4` when it drops out.
+
+The dataloader recorded both checks on 2026-12-06.
+
+## Evaluate games
+
+Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
+
+```sh
+export OPENBLAS_NUM_THREADS=1
+python -m unittest -v
+python reasoning.py
+python reasoning.py --model results/seven-case-readout.json
+```
+
+These commands reproduce the bundled fit in a fresh database. Use an existing database path to resume collecting.
+
+```sh
+python corpus.py --db /tmp/lc0-seven.sqlite collect --cases
+python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/seven.json
+python corpus.py --db /tmp/lc0-seven.sqlite evaluate /tmp/seven.json --split train
+```
+
+Add the two investigated queue roots that needed a correction to reproduce the queue readout.
+
+```sh
+python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positions/master-games.pgn \
+  --locator master-00001:0 --locator master-00001:2
+python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json
+```
+
+For another sample, `--stride 16` takes plies 0, 16, 32 and so on. The default stride of 1 collects every position preceding a played move. Omit the game limit to read the whole PGN. Re-running collection can extend the sample at a denser stride.
+
+```sh
+python corpus.py --db /tmp/lc0-games.sqlite collect --cases
+python corpus.py --db /tmp/lc0-games.sqlite collect --pgn ../datasets/lc0-positions/master-games.pgn --limit-games 48 --stride 16
+python corpus.py --db /tmp/lc0-games.sqlite fit /tmp/games.json
+python corpus.py --db /tmp/lc0-games.sqlite evaluate /tmp/games.json --split validation --largest-errors 5
+```
+
+The two evaluation rows compare the training baseline with the fitted readout on the same positions. A split can contain zero positions, especially when collecting only the seven fixtures. The game identifier and ply from the largest-error report locate the full replay. The database retains the key in `games.id`, starting FEN in `games.start`, and space-separated UCI mainline in `games.moves`. `samples` joins each ply to its teacher output in `labels`. The game move is recoverable from the mainline independently of the neural policy.
+
+## Reproduce the activation studies
+
+The single-case and suite runners retain their original CLI and evidence formats, with moves left now included in new position summaries. Use a separate output directory to keep the archived studies available for comparison. The native checks use the workspace CPU binary. [Local engine setup](../README-lc0.md)
+
+```sh
+OPENBLAS_NUM_THREADS=1 python experiment.py --out /tmp/lc0-morphy
+OPENBLAS_NUM_THREADS=1 python suite_experiment.py --out /tmp/lc0-suite
+```

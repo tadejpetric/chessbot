@@ -1,0 +1,80 @@
+"""Immediate and forced mating motifs."""
+
+import chess
+
+from .core import Explanation, Strength
+from .geometry import mating_checks, play, replies_with_mates
+
+
+# Tested-by: test_reasoning.MechanicsTests.test_back_rank_mate_checks_flight_squares
+def immediate_mates(context):
+    board = context.board
+    king = board.king(not board.turn)
+    for move in context.legal_moves:
+        if move not in context.checking_moves or not context.child(move).is_checkmate():
+            continue
+        rank = chess.square_rank(king)
+        rear_rank = 7 if board.turn else 0
+        mover = move.promotion or board.piece_type_at(move.from_square)
+        back_rank = (
+            rank == rear_rank == chess.square_rank(move.to_square)
+            and mover in (chess.ROOK, chess.QUEEN)
+            and move.to_square in context.child(move).checkers()
+        )
+        fact = (
+            "A rook or queen checks along the back rank, and the king has no legal escape."
+            if back_rank else "The check leaves no legal reply."
+        )
+        yield Explanation(move, "back_rank_mate" if back_rank else "immediate_mate", (fact,), ((move,),), Strength.MATE)
+
+
+# Tested-by: test_reasoning.MechanicsTests.test_quiet_mate_threat_is_verified_against_all_defenses
+def quiet_mate_threats(context):
+    board = context.board
+    if board.is_check():
+        return
+    heavy_pieces = board.pieces(chess.ROOK, board.turn) | board.pieces(chess.QUEEN, board.turn)
+    for move in board.generate_legal_moves(from_mask=int(heavy_pieces)):
+        if board.is_capture(move) or move in context.checking_moves:
+            continue
+        child = context.child(move)
+        passed = play(child, chess.Move.null())
+        threat = next(mating_checks(passed, chess.BB_SQUARES[move.to_square]), None)
+        if threat is None:
+            continue
+        yield Explanation(
+            move, "relocated_piece_threatens_mate",
+            (f"After a pass the relocated piece has {passed.san(threat)}.",),
+            bindings=(("landing", move.to_square), ("mate_destination", threat.to_square)),
+        )
+        branches = replies_with_mates(child)
+        if branches:
+            yield Explanation(
+                move, "quiet_mate_threat",
+                (f"The relocated piece threatens {passed.san(threat)}. Every legal defense allows mate.",),
+                tuple((move, branch.reply, branch.mate) for branch in branches),
+                Strength.FORCED_MATE_NEXT_TURN,
+            )
+
+
+# Tested-by: test_reasoning.MechanicsTests.test_sacrifice_requires_a_working_follow_up_through_the_file
+def sacrifices_for_mate(context):
+    board = context.board
+    heavy_pieces = board.pieces(chess.ROOK, board.turn) | board.pieces(chess.QUEEN, board.turn)
+    for move in board.generate_legal_moves(from_mask=int(heavy_pieces)):
+        if move not in context.checking_moves:
+            continue
+        child = context.child(move)
+        acceptance = next(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square]), None)
+        if acceptance is None:
+            continue
+        yield Explanation(move, "checking_heavy_piece_can_be_taken",
+                          ("The opponent can capture the piece that moved.",), ((move, acceptance),))
+        branches = replies_with_mates(child)
+        if branches:
+            yield Explanation(
+                move, "checking_sacrifice",
+                ("The checking piece can be taken. Even accepting the sacrifice allows mate on the next move.",),
+                tuple((move, branch.reply, branch.mate) for branch in branches),
+                Strength.FORCED_MATE_NEXT_TURN,
+            )

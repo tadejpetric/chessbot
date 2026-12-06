@@ -1,0 +1,15 @@
+768x15x24h-t82-swa-7464000-start: 109.1 ms, Q=+0.020, D=0.658, d2d4 14.9%, g1f3 14.0%, c2c4 12.2%
+768x15x24h-t82-swa-7464000-after-e4: 132.0 ms, Q=-0.014, D=0.667, e7e5 83.5%, c7c6 4.2%, c7c5 2.9%
+BT3-768x15x24h-swa-2790000-start: 122.1 ms, Q=+0.031, D=0.617, d2d4 15.6%, g1f3 15.1%, c2c4 12.5%
+BT3-768x15x24h-swa-2790000-after-e4: 116.8 ms, Q=-0.083, D=0.608, e7e5 58.3%, c7c6 12.6%, c7c5 12.4%
+BT4-1024x15x32h-swa-6147500-policytune-332-start: 189.2 ms, Q=+0.025, D=0.644, d2d4 16.2%, g1f3 15.4%, c2c4 12.9%
+BT4-1024x15x32h-swa-6147500-policytune-332-after-e4: 200.8 ms, Q=-0.016, D=0.648, e7e5 87.4%, c7c6 3.3%, c7c5 2.2%
+BT4-1024x15x32h-swa-6147500-start: 150.3 ms, Q=+0.025, D=0.644, d2d4 15.0%, g1f3 14.5%, c2c4 12.3%
+BT4-1024x15x32h-swa-6147500-after-e4: 189.2 ms, Q=-0.017, D=0.648, e7e5 81.1%, c7c6 5.0%, c7c5 3.6%
+t1-256x10-distilled-swa-2432500-start: 33.4 ms, Q=+0.039, D=0.583, d2d4 23.8%, g1f3 19.6%, e2e4 10.1%
+t1-256x10-distilled-swa-2432500-after-e4: 37.1 ms, Q=-0.160, D=0.545, e7e5 54.1%, c7c5 19.0%, c7c6 9.4%
+t1-512x15x8h-distilled-swa-3395000-start: 83.0 ms, Q=+0.052, D=0.580, d2d4 24.1%, g1f3 20.2%, e2e4 10.5%
+t1-512x15x8h-distilled-swa-3395000-after-e4: 78.7 ms, Q=-0.052, D=0.590, e7e5 80.4%, c7c6 5.1%, c7c5 3.8%
+t3-512x15x16h-distill2-swa-03477500-start: 62.4 ms, Q=+0.022, D=0.654, g1f3 17.4%, c2c4 12.4%, d2d4 12.1%
+t3-512x15x16h-distill2-swa-03477500-after-e4: 62.2 ms, Q=-0.022, D=0.666, e7e5 86.2%, c7c5 3.0%, c7c6 2.6%
+Peak child RSS across evaluations 1251 MiB

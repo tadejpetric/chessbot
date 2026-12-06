@@ -1,0 +1,20 @@
+/.git-local/
+/.agents/
+/.aws/
+/.codex/
+
+# Local LC0 checkouts, model weights, and downloaded articles.
+/lc0/
+/lc0-cpu-local/
+/nets/
+/articles/
+
+# Local Python dependencies and generated caches.
+.deps/
+.venv/
+__pycache__/
+*.py[cod]
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.lock

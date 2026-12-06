@@ -1,0 +1,24 @@
+nets/t1-256x10-distilled-swa-2432500.pb.gz,threads=1
+size, mean nps, mean ms,   sdev,     cv, max nps,  median, min nps, first max, first mean
+   1,       29,   34.69, 1.4053, 0.0405,      29,      29,      26,   34.9665,    34.9665
+nets/t1-256x10-distilled-swa-2432500.pb.gz,threads=2
+size, mean nps, mean ms,   sdev,     cv, max nps,  median, min nps, first max, first mean
+   1,       28,   36.32, 0.7033, 0.0194,      28,      28,      27,   39.1821,    39.1821
+nets/t1-256x10-distilled-swa-2432500.pb.gz,threads=4
+size, mean nps, mean ms,   sdev,     cv, max nps,  median, min nps, first max, first mean
+   1,       28,    35.2, 2.6153, 0.0743,      31,      29,      26,   33.4690,    33.4690
+nets/t1-256x10-distilled-swa-2432500.pb.gz,threads=8
+size, mean nps, mean ms,   sdev,     cv, max nps,  median, min nps, first max, first mean
+   1,       21,   47.48,17.3682, 0.3658,      26,      25,      11,   39.3190,    39.3190
+nets/BT4-1024x15x32h-swa-6147500-policytune-332.pb.gz,threads=1
+size, mean nps, mean ms,   sdev,     cv, max nps,  median, min nps, first max, first mean
+   1,        4,   283.3, 7.3422, 0.0259,       4,       4,       3,  280.9590,   280.9590
+nets/BT4-1024x15x32h-swa-6147500-policytune-332.pb.gz,threads=2
+size, mean nps, mean ms,   sdev,     cv, max nps,  median, min nps, first max, first mean
+   1,        4,   256.9,57.7995, 0.2250,       5,       4,       3,  191.2922,   191.2922
+nets/BT4-1024x15x32h-swa-6147500-policytune-332.pb.gz,threads=4
+size, mean nps, mean ms,   sdev,     cv, max nps,  median, min nps, first max, first mean
+   1,        5,   198.1,12.3597, 0.0624,       6,       5,       5,  202.7630,   202.7630
+nets/BT4-1024x15x32h-swa-6147500-policytune-332.pb.gz,threads=8
+size, mean nps, mean ms,   sdev,     cv, max nps,  median, min nps, first max, first mean
+   1,        3,   357.8,47.4825, 0.1327,       3,       3,       2,  283.0354,   283.0354

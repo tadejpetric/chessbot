@@ -1,0 +1,4 @@
+.deps/
+.venv/
+__pycache__/
+net_pb2.py

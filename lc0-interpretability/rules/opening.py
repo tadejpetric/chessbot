@@ -1,0 +1,85 @@
+"""Pawn moves that claim or contest central squares."""
+
+import chess
+
+from .core import Explanation
+from .geometry import play
+
+
+CENTER = chess.BB_D4 | chess.BB_E4 | chess.BB_D5 | chess.BB_E5
+
+
+def supported_center_pawn_advance(context):
+    board = context.board
+    color = board.turn
+    home_rank = chess.BB_RANK_2 if color else chess.BB_RANK_7
+    rear_rank = chess.BB_RANK_1 if color else chess.BB_RANK_8
+    pawns = board.pieces_mask(chess.PAWN, color)
+    bishops = board.pieces(chess.BISHOP, color)
+    heavy_pieces = board.pieces(chess.ROOK, color) | board.pieces(chess.QUEEN, color)
+    for move in board.generate_legal_moves(from_mask=pawns & home_rank, to_mask=CENTER):
+        source, target = move.from_square, move.to_square
+        if abs(target - source) != 16:
+            continue
+        child = context.child(move)
+        support = child.attackers(color, target) & heavy_pieces & rear_rank
+        support &= chess.BB_FILES[chess.square_file(target)]
+        if not support:
+            continue
+        for bishop in board.attackers(color, source) & bishops:
+            diagonal = chess.ray(bishop, source)
+            opened = (child.attacks(bishop) - board.attacks(bishop)) & diagonal
+            if opened:
+                yield Explanation(
+                    move, "supported_center_pawn_advance",
+                    ("The pawn claims a central square under rook or queen support from behind.",
+                     "Vacating its starting square opens a friendly bishop diagonal."),
+                    bindings=(("pawn_start", source), ("center", target),
+                              ("bishop", bishop), ("support", next(iter(support)))),
+                )
+
+
+def flank_pawn_contests_center(context):
+    board = context.board
+    color = board.turn
+    forward = 8 if color else -8
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    if not enemy_knights:
+        return
+    pawns = board.pieces_mask(chess.PAWN, color)
+    advances = {}
+    for move in context.legal_moves:
+        if (move.to_square - move.from_square == 2 * forward
+                and chess.BB_SQUARES[move.from_square] & pawns):
+            advances[move.to_square] = move
+
+    for landing, move in advances.items():
+        if chess.BB_SQUARES[landing] & CENTER:
+            continue
+        contested = chess.BB_PAWN_ATTACKS[color][landing] & CENTER
+        for square in chess.scan_forward(contested):
+            opponent_start = square + 2 * forward
+            intermediate = square + forward
+            if (board.piece_at(opponent_start) != chess.Piece(chess.PAWN, not color)
+                    or board.occupied & (chess.BB_SQUARES[intermediate] | chess.BB_SQUARES[square])):
+                continue
+            file_offset = chess.square_file(square) - chess.square_file(landing)
+            center_landing = square - forward + file_offset
+            if center_landing not in advances:
+                continue
+            center_move = advances[center_landing]
+            child = context.child(center_move)
+            for capture in child.generate_legal_captures(
+                from_mask=enemy_knights, to_mask=chess.BB_SQUARES[center_landing]
+            ):
+                if any(play(child, capture).generate_legal_captures(to_mask=chess.BB_SQUARES[center_landing])):
+                    continue
+                yield Explanation(
+                    move, "flank_pawn_contests_center",
+                    ("The flank pawn attacks the vacant central square an opposing pawn can reach in two steps.",
+                     "An opposing knight can take the adjacent central pawn after its advance without an immediate recapture."),
+                    bindings=(("flank_landing", landing), ("contested_square", square),
+                              ("enemy_pawn", opponent_start), ("central_landing", center_landing),
+                              ("enemy_knight", capture.from_square)),
+                    lines=((center_move, capture),),
+                )

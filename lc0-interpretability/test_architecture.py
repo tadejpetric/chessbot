@@ -1,0 +1,192 @@
+"""Regression contracts for independent rules, evidence and corpus evaluation."""
+
+from contextlib import closing, redirect_stdout
+from dataclasses import replace
+import io
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import chess
+
+from corpus import collect, examples, open_store, prepare
+from network import encode
+from position import case_board
+from predictor import Features, Prediction, Readout, load_readout
+from rules import analyze
+from rules.core import Context, Explanation, Strength, When
+from suite_cases import CASES, load_boards
+
+
+class AnalysisTests(unittest.TestCase):
+    def test_queue_opening_prefers_a_supported_pawn_that_frees_the_bishop(self):
+        board = chess.Board()
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        for root, target in ((board, "d2d4"), (board.mirror(), "d7d5")):
+            with self.subTest(target=target):
+                analysis = analyze(root)
+                features = Features.from_analysis(analysis)
+                prediction = model.predict((move.uci() for move in analysis.moves), features)
+                self.assertEqual(prediction.best_move, target)
+                self.assertIsNone(analysis.proof)
+        for square, piece, expected in ((chess.D1, "R", "d2d4"),
+                                        (chess.D1, "B", None),
+                                        (chess.C1, None, None),
+                                        (chess.F1, None, "d2d4")):
+            with self.subTest(square=chess.square_name(square), piece=piece):
+                edited = board.copy()
+                edited.set_piece_at(square, chess.Piece.from_symbol(piece) if piece else None)
+                moves = {match.move.uci() for match in analyze(edited).matches
+                         if match.rule == "supported_center_pawn_advance"}
+                self.assertEqual(moves, {expected} if expected else set())
+
+    def test_queue_flank_pawn_contests_advance_when_knight_can_take_central_pawn(self):
+        board = chess.Board()
+        board.push_uci("d2d4")
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        analysis = analyze(board)
+        prediction = model.predict((move.uci() for move in analysis.moves), Features.from_analysis(analysis))
+        self.assertEqual(prediction.best_move, "d7d5")
+        board.push_uci("g8f6")
+
+        def matches(root):
+            return [match for match in analyze(root).matches if match.rule == "flank_pawn_contests_center"]
+
+        for root, target, line in ((board, "c2c4", ("e2e4", "f6e4")),
+                                   (board.mirror(), "c7c5", ("e7e5", "f3e5"))):
+            with self.subTest(target=target):
+                matches_on_root = matches(root)
+                self.assertEqual([match.move.uci() for match in matches_on_root], [target])
+                self.assertEqual([move.uci() for move in matches_on_root[0].lines[0]], list(line))
+                analysis = analyze(root)
+                prediction = model.predict((move.uci() for move in analysis.moves), Features.from_analysis(analysis))
+                self.assertEqual(prediction.best_move, target)
+
+        for source, target in ((chess.D7, chess.D6), (chess.F6, chess.H6), (chess.D4, chess.D3)):
+            with self.subTest(source=chess.square_name(source), target=chess.square_name(target)):
+                edited = board.copy()
+                edited.set_piece_at(target, edited.remove_piece_at(source))
+                self.assertEqual(matches(edited), [])
+
+    def test_partial_geometry_survives_broken_mate(self):
+        board = case_board()
+        move = board.parse_san("Rxf7+")
+        board.set_piece_at(chess.H6, board.remove_piece_at(chess.H7))
+        matches = [m for m in analyze(board).matches if m.move == move]
+        self.assertIn("queen_guards_checking_capture", {m.rule for m in matches})
+        self.assertNotIn("rook_bishop_double_check", {m.rule for m in matches})
+
+    def test_conflicts_and_overlaps_remain_inspectable(self):
+        board = chess.Board()
+        a, b = map(board.parse_san, ["e4", "d4"])
+        def both(context):
+            yield Explanation(a, "first", (), strength=Strength.MATE)
+            yield Explanation(a, "corroborating", (), strength=Strength.MATE)
+            yield Explanation(b, "alternative", (), strength=Strength.MATE)
+            yield Explanation(a, "partial", ())
+        analysis = analyze(board, (both,))
+        self.assertEqual(len(analysis.matches), 4)
+        self.assertEqual(analysis.status, "ambiguous")
+        self.assertIsNone(analysis.proof)
+        self.assertEqual(analyze(board).status, "no_proof")
+
+    def test_shared_prerequisites_and_child_history(self):
+        board = case_board()
+        context = Context(board)
+        move = board.parse_san("Rxf7+")
+        self.assertIs(context.child(move), context.child(move))
+        self.assertEqual(context.child(move).move_stack, [*board.move_stack, move])
+        calls = []
+        def gate(context):
+            calls.append(context)
+            return False
+        def unreachable(context):
+            self.fail("A failed prerequisite should skip the family")
+        analyze(board, (When(gate, (unreachable,)), When(gate, (unreachable,))))
+        self.assertEqual(len(calls), 1)
+
+    def test_numeric_features_pooled_once_per_candidate(self):
+        board = chess.Board()
+        move = board.parse_san("e4")
+        def terms(context):
+            yield Explanation(move, "test_move", (), activation=.5)
+            yield Explanation(move, "test_move", ("Second witness",), activation=.5)
+            yield Explanation(None, "test_position", (), activation=-.25)
+        features = Features.from_analysis(analyze(board, (terms,)))
+        self.assertEqual(features.moves, {"e2e4": {"test_move": .5}})
+        self.assertEqual(features.position, {"test_move": 1., "test_position": -.25})
+        model = Readout(policy={"test_move": 2.}, length={"test_position": 4.}, length_bias=10.)
+        prediction = model.predict((m.uci() for m in board.legal_moves), features)
+        self.assertAlmostEqual(sum(prediction.policy.values()), 1.)
+        self.assertGreater(prediction.policy["e2e4"], prediction.policy["d2d4"])
+        self.assertEqual(prediction.moves_left, 9.)
+        model.update(Prediction(dict.fromkeys(prediction.policy, .05), [0., 1., 0.], 8.), features, .1)
+        updated = model.predict(prediction.policy, features)
+        self.assertLess(updated.policy["e2e4"], prediction.policy["e2e4"])
+        self.assertGreater(updated.wdl[1], prediction.wdl[1])
+
+    def test_probe_can_target_a_rival_at_the_same_ply(self):
+        case = CASES[0]
+        other = replace(case, slug="rival", target=case.rival, expect_target_policy=False, rule=None)
+        boards, _ = load_boards((case, other))
+        self.assertEqual(boards[other.slug].move_stack, boards[case.slug].move_stack)
+        self.assertIn(boards[other.slug].parse_san(other.target), boards[other.slug].legal_moves)
+
+
+class CompatibilityTests(unittest.TestCase):
+    def test_decisions_match_all_archived_roots_and_controls(self):
+        results = Path(__file__).with_name("results")
+        boards, _ = load_boards()
+        fixtures = [(case_board(), results / "case.json")]
+        fixtures.extend((board, results / "suite" / slug / "case.json") for slug, board in boards.items())
+        for board, path in fixtures:
+            with self.subTest(case=path):
+                data = json.loads(path.read_text())
+                expected = data["symbolic"]["uci"] if "symbolic" in data else data["symbolic_move"]
+                self.assertEqual(analyze(board).proof.move.uci(), expected)
+                for edit in (data.get("edits") or data["counterfactuals"]).values():
+                    edited = board.copy(stack=False)
+                    for square, symbol in (edit.get("edits") or edit["pieces"]).items():
+                        piece = chess.Piece.from_symbol(symbol) if symbol else None
+                        edited.set_piece_at(chess.parse_square(square), piece)
+                    match = analyze(edited).proof
+                    reference = (edit.get("symbolic") or {}).get("uci") or edit.get("symbolic_move")
+                    self.assertEqual(match.move.uci() if match else None, reference)
+
+    def test_ep_fill_uses_the_original_custom_root(self):
+        board = chess.Board("rnbqkbnr/pppp1ppp/8/4p3/8/8/PPPPPPPP/RNBQKBNR w KQkq e6 0 1")
+        planes = encode(board, repeat_fen=True)
+        for age in range(1, 8):
+            self.assertEqual(planes[chess.E7, 13 * age + 6], 1)
+            self.assertEqual(planes[chess.E5, 13 * age + 6], 0)
+        board.push_san("Nf3")
+        # Black-oriented encoding flips ranks and makes the pawn friendly.
+        self.assertEqual(encode(board, repeat_fen=True)[chess.E2, 13 * 7], 1)
+
+
+class CorpusTests(unittest.TestCase):
+    def test_resume_and_shared_input_split(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            weights = root / "identity"
+            weights.write_bytes(b"synthetic teacher")
+            pgn = root / "two.pgn"
+            pgn.write_text('[DatasetId "a"]\n\n1. e4 e5 *\n\n[DatasetId "b"]\n\n1. d4 d5 *\n')
+            with closing(open_store(root / "test.db", weights)) as db, patch("network.Network") as net:
+                target = net.return_value.forward.return_value
+                target.legal_logits.side_effect = lambda board: {m: 0. for m in board.legal_moves}
+                target.wdl.tolist.return_value = [.2, .5, .3]
+                target.moves_left = 10.
+                for _ in range(2):
+                    with redirect_stdout(io.StringIO()):
+                        collect(db, pgn, weights, stride=1, fixtures=False, limit=None)
+                self.assertEqual(net.return_value.forward.call_count, 3)
+                with db:
+                    db.execute("UPDATE games SET split=CASE name WHEN 'a' THEN 'train' ELSE 'test' END")
+                for _ in range(2):
+                    prepare(db, "rules_v1")
+                self.assertEqual(len(list(examples(db, "train", "rules_v1"))), 2)
+                self.assertEqual(len(list(examples(db, "test", "rules_v1"))), 1)
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM evidence").fetchone()[0], 4)
