@@ -6,252 +6,280 @@
     "encoder_sha256": "27f659b6130f11f8e4863b7f43e3cbf0591c4fdb30b07d349730cf5ca0d2e089",
     "history_fill": "fen_only"
   },
-  "rules": "e1f4b441cf68090207fd896b0b57a67df2b8d1c478ad69963bae49d1f0583bb6",
-  "epochs": 100,
+  "rules": "891cccced4e95909ff49c07a70886c3ec1770e9b5efceee9d23275d219d14533",
+  "epochs": 400,
   "training": {
-    "positions": 28,
-    "sha256": "75e06a956a61c57c6908513b5d0e3ebe144f099d9ab9c128779672d7cce65261"
+    "positions": 32,
+    "sha256": "7842eec8f8b8de397c87e45c300f990bbf6cfdb609eb4c186c62e522705f33d4"
   },
   "baseline": {
     "policy": {},
     "value": {},
     "length": {},
     "value_bias": [
-      -1.230965657092613,
-      -0.6332760980030409,
-      -1.7308165604940466
+      -1.2934767004829413,
+      -0.6174316678271966,
+      -1.6800924209478392
     ],
-    "length_bias": 150.57310962677002
+    "length_bias": 151.7302702665329
   },
   "weights": {
     "policy": {
-      "back_rank_mate": 2.0450812045788727,
-      "capturing_rook_checks": 0.5821906914034887,
-      "checking_heavy_piece_can_be_taken": 0.4402269757416407,
-      "king_takes_checking_queen_without_immediate_mate": -0.5716711543941493,
-      "relocated_piece_threatens_mate": 0.2578228885711186,
-      "pinned_piece_attacks_capture_square": 1.2121347813921945,
-      "capture_against_pin": 1.2121347813921945,
-      "unrecapturable_piece_capture": 4.316410917953088,
-      "flank_pawn_challenges_occupied_center": 3.085016976322222,
-      "allows_mate_after_evasion": -1.020661141734737,
-      "avoid_mate_in_one": 1.0206611417347369,
-      "quiet_mate_threat": 2.1277541962671576,
-      "checking_sacrifice": 1.1127164120371702,
-      "supported_center_pawn_advance": 0.8839408733833868,
-      "flank_pawn_contests_center": 1.4789243703449122,
-      "knight_covers_bishop_retreat": 2.423825675011081,
-      "pawn_reinforces_attacked_center": 4.580216249827572,
-      "pawn_support_preserves_bishop_retreat": 0.556812712779928,
-      "bishop_retreat_preserves_pawn_recaptures": 3.1385212906655604,
-      "bishop_develops_against_center_pressure": 1.6481224958895497,
-      "castles_behind_pawn_shelter": 3.5278790068901813,
-      "supported_pawn_break_against_locked_center": 2.861153777146879,
-      "bishop_develops_behind_flank_pawn": 2.304611910591579,
-      "developing_bishop_diagonal_reaches_king_shelter": 1.1761706006089214,
-      "sheltered_king_rook_centralizes": 1.7967581756937483,
-      "rook_opposes_rook_on_central_file": 0.78604836211096,
-      "knight_checks_and_attacks_queen": 2.483841616006945,
-      "royal_knight_fork": 2.483841616006945,
-      "rook_capture_opens_bishop_check": 1.3746164887231935,
-      "queen_guards_checking_capture": 0.5856296060222682,
-      "rook_bishop_double_check": 0.5856296060222682
+      "back_rank_mate": 2.8803569082177933,
+      "capturing_rook_checks": 0.48068851717785066,
+      "checking_heavy_piece_can_be_taken": 0.5377699929242453,
+      "king_takes_checking_queen_without_immediate_mate": -1.1024113784133591,
+      "relocated_piece_threatens_mate": -0.0975522105445567,
+      "pinned_piece_attacks_capture_square": 1.0375504621793445,
+      "capture_against_pin": 1.0375504621793445,
+      "unrecapturable_piece_capture": 5.231555498397228,
+      "flank_pawn_challenges_occupied_center": 3.26793046261967,
+      "allows_mate_after_evasion": -1.28832867824541,
+      "avoid_mate_in_one": 1.2883286782454089,
+      "quiet_mate_threat": 3.1415417856300674,
+      "checking_sacrifice": 1.7817180707706182,
+      "supported_center_pawn_advance": 1.4223480329547329,
+      "flank_pawn_contests_center": 2.2941338227057884,
+      "knight_covers_bishop_retreat": 2.703665829723192,
+      "pawn_reinforces_attacked_center": 5.33571808079118,
+      "pawn_support_preserves_bishop_retreat": 0.24525257465363867,
+      "bishop_retreat_preserves_pawn_recaptures": 4.312056801284647,
+      "bishop_develops_against_center_pressure": 2.130255945772739,
+      "castles_behind_pawn_shelter": 3.771264415434047,
+      "supported_pawn_break_against_locked_center": 3.0631930136028105,
+      "bishop_develops_behind_flank_pawn": 2.937407141604095,
+      "developing_bishop_diagonal_reaches_king_shelter": 0.9938151376522001,
+      "sheltered_king_rook_centralizes": 2.068873620129905,
+      "rook_opposes_rook_on_central_file": 0.5915061408461366,
+      "bishop_pins_knight_pressuring_center_to_rook": 3.0377135183500856,
+      "pawn_capture_forms_central_pair": 4.126019765884672,
+      "pawn_break_supported_by_bishop_and_queen": 3.3154662732144895,
+      "supported_knight_attacks_bishop_in_center": 2.081936719415334,
+      "knight_checks_and_attacks_queen": 2.8749198940796075,
+      "royal_knight_fork": 2.8749198940796075,
+      "rook_capture_opens_bishop_check": 1.9067286903724736,
+      "queen_guards_checking_capture": 0.42987483645732016,
+      "rook_bishop_double_check": 0.42987483645732016
     },
     "value": {
       "back_rank_mate": [
-        -0.4363241402736343,
-        0.5827386717113613,
-        -0.14641431329496388
+        -0.44530744409890743,
+        0.6587864224377243,
+        -0.21347852579570376
       ],
       "capturing_rook_checks": [
-        0.09148707418465717,
-        0.18644251971919582,
-        -0.277929443281469
+        0.19770253487884265,
+        0.1809474138391819,
+        -0.3786496362477805
       ],
       "checking_heavy_piece_can_be_taken": [
-        0.8223999202223915,
-        -0.47742933546751715,
-        -0.34497008873978274
+        0.764270575326862,
+        -0.515163641189536,
+        -0.24910590514049097
       ],
       "king_takes_checking_queen_without_immediate_mate": [
-        -0.41439481736268063,
-        0.4005373790906002,
-        0.013857827812728356
+        -0.7104969676213426,
+        0.4992348891786619,
+        0.2112628865553796
       ],
       "relocated_piece_threatens_mate": [
-        1.0128832008830724,
-        -0.3956986962155366,
-        -0.6171841904380789
+        1.3696508556136282,
+        -0.4584322051992138,
+        -0.9112179985368352
       ],
       "pinned_piece_attacks_capture_square": [
-        -0.12395624164629639,
-        0.057272266477423665,
-        0.0666841413728826
+        -0.15669581651053144,
+        0.05710725947966192,
+        0.09958890182562218
       ],
       "capture_against_pin": [
-        -0.12395624164629639,
-        0.057272266477423665,
-        0.0666841413728826
+        -0.15669581651053144,
+        0.05710725947966192,
+        0.09958890182562218
       ],
       "unrecapturable_piece_capture": [
-        -0.17160810325162665,
-        0.17223686553161155,
-        -0.0006288453819901133
+        -0.17333241650172726,
+        0.19027464020062054,
+        -0.016942396096269612
       ],
       "flank_pawn_challenges_occupied_center": [
-        -0.15893463984593714,
-        0.060379608284973456,
-        0.09855577947900779
+        -0.10102854112853182,
+        0.042206301920972404,
+        0.05882379078394601
       ],
       "allows_mate_after_evasion": [
-        -0.38179677996666833,
-        -0.06878869531743391,
-        0.45058555838610675
+        -0.41426918102658866,
+        -0.05630559236085633,
+        0.47057494578482045
       ],
       "avoid_mate_in_one": [
-        -0.38179677996666833,
-        -0.06878869531743391,
-        0.45058555838610675
+        -0.41426918102658866,
+        -0.05630559236085633,
+        0.47057494578482045
       ],
       "quiet_mate_threat": [
-        0.7402238180299262,
-        -0.49676680536094575,
-        -0.24345709057711007
+        0.9832007357420799,
+        -0.5806591058672836,
+        -0.40254179149733693
       ],
       "checking_sacrifice": [
-        0.7089835231267803,
-        -0.4816705625659518,
-        -0.2273127865660061
+        0.8317575639704553,
+        -0.5365595217696548,
+        -0.2951976812437943
       ],
       "supported_center_pawn_advance": [
-        -0.06453209246029631,
-        0.06321416083143798,
-        0.0013180978328683653
+        0.004709143630100905,
+        0.022789169276490103,
+        -0.027497968111838234
       ],
       "flank_pawn_contests_center": [
-        -0.03275695912310256,
-        0.0363075697508122,
-        -0.003550610627709602
+        0.04173378247811432,
+        -0.006085597841726293,
+        -0.035648184636387976
       ],
       "knight_covers_bishop_retreat": [
-        -0.005893505927413207,
-        0.034999358534297344,
-        -0.02910660052492866
+        0.05211890385495171,
+        -0.0027695012635613474,
+        -0.04935095416777754
       ],
       "pawn_reinforces_attacked_center": [
-        -0.26072590189629774,
-        0.04483375014600415,
-        0.21589240105630805
+        -0.25220456337992925,
+        0.026953158087448477,
+        0.22525192248460985
       ],
       "pawn_support_preserves_bishop_retreat": [
-        -0.031065669142529232,
-        -0.05279988890440863,
-        0.0838659735569625
+        -0.008450938953576187,
+        -0.06389907733570442,
+        0.0723508782761623
       ],
       "bishop_retreat_preserves_pawn_recaptures": [
-        -0.02571460557468916,
-        0.0050905590107313825,
-        0.02062404656395779
+        0.05084733854625216,
+        -0.023445652666124524,
+        -0.02740168588012762
       ],
       "bishop_develops_against_center_pressure": [
-        -0.4055322669976658,
-        0.16643728707663785,
-        0.23909464751300835
+        -0.37615013514351325,
+        0.14201036395372482,
+        0.23413908160028135
       ],
       "castles_behind_pawn_shelter": [
-        -0.12521249946181257,
-        0.11826634842470846,
-        0.006945901731089274
+        -0.23624404302682994,
+        0.13073666275030937,
+        0.10550686308439057
       ],
       "supported_pawn_break_against_locked_center": [
-        -0.353317698885407,
-        0.1811012981694459,
-        0.17221648381796614
+        -0.07320539814495737,
+        0.10188811269365525,
+        -0.028682542151321735
       ],
       "bishop_develops_behind_flank_pawn": [
-        0.10583241491617741,
-        -0.0705608286170007,
-        -0.03527150319717155
+        0.11009380926224589,
+        -0.06157918070656036,
+        -0.048514456158309044
       ],
       "developing_bishop_diagonal_reaches_king_shelter": [
-        -0.059974760777671714,
-        0.008065324273825775,
-        0.05190943650384605
+        -0.004045402788303132,
+        0.005477959170631105,
+        -0.0014325563823279583
       ],
       "sheltered_king_rook_centralizes": [
-        -0.37414021814560017,
-        0.1880406865207265,
-        0.1860995316248736
+        -0.2651047236146945,
+        0.16282043428357876,
+        0.10228342734423429
       ],
       "rook_opposes_rook_on_central_file": [
-        -0.09909859698685511,
-        0.03166393409058219,
-        0.06743457979426802
+        -0.14938247860001563,
+        0.009648921768090993,
+        0.13973252244766637
+      ],
+      "bishop_pins_knight_pressuring_center_to_rook": [
+        0.02787728811814633,
+        -0.002191719840169987,
+        -0.02568608547010541
+      ],
+      "pawn_capture_forms_central_pair": [
+        -0.39209611626143803,
+        0.1075291409781653,
+        0.2845666304885202
+      ],
+      "pawn_break_supported_by_bishop_and_queen": [
+        -0.05572511484081796,
+        -0.1155905785078677,
+        0.17131534855393304
+      ],
+      "supported_knight_attacks_bishop_in_center": [
+        -0.3486748131449758,
+        0.03593150286722498,
+        0.31274365507250357
       ],
       "knight_checks_and_attacks_queen": [
-        0.62990567538376,
-        -0.1951164602920408,
-        -0.43478924625497106
+        0.7291899971455504,
+        -0.14218544994072352,
+        -0.5870046118538433
       ],
       "royal_knight_fork": [
-        0.62990567538376,
-        -0.1951164602920408,
-        -0.43478924625497106
+        0.7291899971455504,
+        -0.14218544994072352,
+        -0.5870046118538433
       ],
       "rook_capture_opens_bishop_check": [
-        0.6517674561045883,
-        -0.45356841846958884,
-        -0.1981992713593876
+        0.7997057954882814,
+        -0.5349462680782048,
+        -0.26476001227769885
       ],
       "queen_guards_checking_capture": [
-        0.6517674561045883,
-        -0.45356841846958884,
-        -0.1981992713593876
+        0.7997057954882814,
+        -0.5349462680782048,
+        -0.26476001227769885
       ],
       "rook_bishop_double_check": [
-        0.6517674561045883,
-        -0.45356841846958884,
-        -0.1981992713593876
+        0.7997057954882814,
+        -0.5349462680782048,
+        -0.26476001227769885
       ]
     },
     "length": {
-      "back_rank_mate": -8.477657479779618,
-      "capturing_rook_checks": -29.607718906714172,
-      "checking_heavy_piece_can_be_taken": -33.849085102505214,
-      "king_takes_checking_queen_without_immediate_mate": 7.445976990940803,
-      "relocated_piece_threatens_mate": -58.52018873921568,
-      "pinned_piece_attacks_capture_square": 3.7346574562635766,
-      "capture_against_pin": 3.7346574562635766,
-      "unrecapturable_piece_capture": 6.702487992226246,
-      "flank_pawn_challenges_occupied_center": 16.097580159405315,
-      "allows_mate_after_evasion": -25.97685575036242,
-      "avoid_mate_in_one": -25.97685575036242,
-      "quiet_mate_threat": -29.877530592924586,
-      "checking_sacrifice": -20.16500066651147,
-      "supported_center_pawn_advance": 21.069295511116596,
-      "flank_pawn_contests_center": 19.61488253494501,
-      "knight_covers_bishop_retreat": 8.072275535948076,
-      "pawn_reinforces_attacked_center": 8.963846146724036,
-      "pawn_support_preserves_bishop_retreat": -8.126449490072355,
-      "bishop_retreat_preserves_pawn_recaptures": 3.333233879711253,
-      "bishop_develops_against_center_pressure": 10.474762202894652,
-      "castles_behind_pawn_shelter": 0.23916947009215705,
-      "supported_pawn_break_against_locked_center": 20.19169964764122,
-      "bishop_develops_behind_flank_pawn": -4.737232767592433,
-      "developing_bishop_diagonal_reaches_king_shelter": 8.146312560664478,
-      "sheltered_king_rook_centralizes": 9.2095273346994,
-      "rook_opposes_rook_on_central_file": -6.230792438867266,
-      "knight_checks_and_attacks_queen": -20.6199785731133,
-      "royal_knight_fork": -20.6199785731133,
-      "rook_capture_opens_bishop_check": -24.86471888319813,
-      "queen_guards_checking_capture": -24.86471888319813,
-      "rook_bishop_double_check": -24.86471888319813
+      "back_rank_mate": -8.238012920395718,
+      "capturing_rook_checks": -32.322033786692515,
+      "checking_heavy_piece_can_be_taken": -29.650009217642747,
+      "king_takes_checking_queen_without_immediate_mate": 13.214322076191966,
+      "relocated_piece_threatens_mate": -68.36875683293198,
+      "pinned_piece_attacks_capture_square": 3.5632714783823936,
+      "capture_against_pin": 3.5632714783823936,
+      "unrecapturable_piece_capture": 5.904872160344654,
+      "flank_pawn_challenges_occupied_center": 13.791491843496962,
+      "allows_mate_after_evasion": -28.4490851697994,
+      "avoid_mate_in_one": -28.4490851697994,
+      "quiet_mate_threat": -41.35043348499858,
+      "checking_sacrifice": -18.780310427537927,
+      "supported_center_pawn_advance": 17.868631713705906,
+      "flank_pawn_contests_center": 16.509772918827807,
+      "knight_covers_bishop_retreat": 5.043391600131874,
+      "pawn_reinforces_attacked_center": 7.604447540085733,
+      "pawn_support_preserves_bishop_retreat": -11.522505661279414,
+      "bishop_retreat_preserves_pawn_recaptures": 2.9562459073087224,
+      "bishop_develops_against_center_pressure": 6.92952658903197,
+      "castles_behind_pawn_shelter": 1.7773726447924498,
+      "supported_pawn_break_against_locked_center": 11.597177836983105,
+      "bishop_develops_behind_flank_pawn": -5.7255466667793,
+      "developing_bishop_diagonal_reaches_king_shelter": 8.414911988604604,
+      "sheltered_king_rook_centralizes": 5.2085728732131775,
+      "rook_opposes_rook_on_central_file": -7.227745391513861,
+      "bishop_pins_knight_pressuring_center_to_rook": -1.7912180822393886,
+      "pawn_capture_forms_central_pair": 11.699430622122463,
+      "pawn_break_supported_by_bishop_and_queen": -7.011776596718351,
+      "supported_knight_attacks_bishop_in_center": 6.590828210969629,
+      "knight_checks_and_attacks_queen": -22.811460266705453,
+      "royal_knight_fork": -22.811460266705453,
+      "rook_capture_opens_bishop_check": -27.64729234467916,
+      "queen_guards_checking_capture": -27.64729234467916,
+      "rook_bishop_double_check": -27.64729234467916
     },
     "value_bias": [
-      -1.4022692418097593,
-      -0.5545826847088404,
-      -1.6382066721373028
+      -1.4663708440989223,
+      -0.5200782426249343,
+      -1.6045531517495593
     ],
-    "length_bias": 164.427799010241
+    "length_bias": 167.84476762491065
   }
 }

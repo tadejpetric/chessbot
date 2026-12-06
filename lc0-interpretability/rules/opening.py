@@ -300,6 +300,57 @@ def supported_pawn_break_against_locked_center(context):
                     )
 
 
+def pawn_capture_forms_central_pair(context):
+    board = context.board
+    color = board.turn
+    pawns = board.pieces_mask(chess.PAWN, color)
+    central_pawns = pawns & CENTER
+    for move in board.generate_legal_captures(from_mask=pawns):
+        landing = move.to_square
+        adjacent = (chess.BB_SQUARES[landing] << 1) & ~chess.BB_FILE_A
+        adjacent |= (chess.BB_SQUARES[landing] >> 1) & ~chess.BB_FILE_H
+        adjacent &= central_pawns & ~chess.BB_SQUARES[move.from_square]
+        if adjacent:
+            yield Explanation(
+                move, "pawn_capture_forms_central_pair",
+                ("The capture places a pawn alongside a friendly central pawn.",),
+                bindings=(("landing", landing), ("central_pawn", chess.lsb(adjacent))),
+                lines=((move,),),
+            )
+
+
+def pawn_break_supported_by_bishop_and_queen(context):
+    board = context.board
+    color = board.turn
+    pawns = board.pieces_mask(chess.PAWN, color)
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color) & CENTER
+    queen = board.pieces_mask(chess.QUEEN, color)
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    forward = 8 if color else -8
+    blocked_pawns = pawns << 8 if color else pawns >> 8
+    if not enemy_pawns or not queen or not bishops:
+        return
+    for move in board.generate_legal_moves(from_mask=pawns, to_mask=CENTER):
+        landing = move.to_square
+        if landing - move.from_square != forward:
+            continue
+        contested = chess.BB_PAWN_ATTACKS[color][landing] & enemy_pawns & ~blocked_pawns
+        if not contested:
+            continue
+        child = context.child(move)
+        support = child.attackers(color, landing)
+        queen_support = support & queen & chess.BB_FILES[chess.square_file(landing)]
+        if queen_support and support & bishops:
+            yield Explanation(
+                move, "pawn_break_supported_by_bishop_and_queen",
+                ("The pawn attacks an opposing central pawn that has no friendly pawn directly in front of it.",
+                 "A bishop and a queen along the file both support the advance."),
+                bindings=(("landing", landing), ("contested_pawn", chess.lsb(contested)),
+                          ("queen", min(queen_support)), ("bishop", min(support & bishops))),
+                lines=((move,),),
+            )
+
+
 def rooks_on_central_files(context):
     board = context.board
     color = board.turn

@@ -40,6 +40,7 @@ for match in analysis.matches:
 | Knight covers a bishop retreat | [material.py](rules/material.py) | [Reinforcing d5 and attacking the bishop](#reinforcing-d5-and-attacking-the-bishop) |
 | Bishop exchange, safe capture, development, and castling | [material.py](rules/material.py) · [opening.py](rules/opening.py) | [Bishop exchange and castling](#bishop-exchange-and-castling) |
 | Fianchetto, central pawn break, and rook deployment | [opening.py](rules/opening.py) · [mates.py](rules/mates.py) | [After both sides castle](#after-both-sides-castle) |
+| Relative pin and the central pawn exchange | [material.py](rules/material.py) · [opening.py](rules/opening.py) | [The center opens](#the-center-opens) |
 
 ## First queue sample
 
@@ -173,6 +174,25 @@ On plies 20 and 22, `e4` attacks d5 in the locked d-pawn pair and is supported b
 
 The queue fit uses 100 epochs for this batch. Across the 28 fitting positions, this reduced mean policy KL from 0.758 at 20 epochs to 0.530 and recovered the first-place `Bb2`. These measurements describe the fitting positions. The dataloader recorded checks for plies 18 through 22 on 2026-12-06.
 
+## The center opens
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 23 | ...Bb4 | 40.91% | 30.24% |
+| 24 | bxc4 | 68.96% | 61.02% |
+| 25 | ...e5 | 46.50% | 36.40% |
+| 26 | Ne4 | 26.90% | 17.21% |
+
+At ply 23, `...Bb4` attacks the c3 knight, which attacks d5 and stands between the bishop and the e1 rook. Moving that rook back to f1 changed the T1 `Bb4`–`e5` margin from +1.060 to −2.251. The first-block e1 token from the edited run took the clean margin to −1.586, and the reciprocal swap restored it to +0.639. Moving h7 to h6 preserved `...Bb4` as first choice. Removing d5 instead made `...e5` first. The rule recognizes the relative pin against a knight pressuring a central pawn.
+
+At ply 24, `bxc4` places the pawn alongside d4. Removing d4 changed the `bxc4`–`Qxc4` margin from +1.093 to −1.861. Swapping the first-block d4 token changed the clean margin to −2.199, and the reciprocal swap restored it to +1.035. Moving the black knight from d7 to b6, where it could take on c4, increased the preference for the pawn capture to a +5.991 margin. The rule recognizes the adjacent pawn pair, and the b6 control also exposes a separate reason to keep the queen off c4.
+
+At ply 25, `...e5` attacks the d4 pawn after the d5 pawn has left the board. The queen supports e5 along the file, and the d6 bishop supports it diagonally. Moving the queen to c7 changed the `e5`–`Rfe8` margin from +0.525 to −0.184. Swapping the edited final e5 token into the clean run moved it to −1.738, and the reciprocal restored it to +1.189. Moving the bishop to c7 preserved its diagonal to e5 and preserved `...e5` as first choice. Moving it to c5 made `...Bb4` first, although `...e5` still led `...Rfe8`. At earlier plies 21 and 23, removing the black d5 pawn also made `...e5` first. The rule recognizes the two kinds of support when the opposing central pawn is outside a locked pair.
+
+At ply 26, T1 favored `Ne4` over `Qc2` by +0.119 logits. The knight blocks the e5 pawn, attacks the d6 bishop, and is supported by the queen on d3. Removing e5 changed the margin to −4.501. Swapping the first-block e5 token into the clean run moved it to −4.589. The reciprocal swap recovered −0.198, leaving part of the effect unexplained by that token. Moving the f6 knight to h5 still left `Ne4` first, so the Python rule uses the bishop attack and queen support without requiring a second minor-piece target.
+
+After refining the two pawn-pressure conditions, the 400-epoch fit ranked all 32 fitting roots correctly. At 100 epochs it still ranked the rook move first at plies 23 and 25. Mean policy KL on the fitting roots fell from 0.571 to 0.498. The dataloader recorded checks for plies 23 through 26 on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -202,8 +222,10 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00001:11 --locator master-00001:12 --locator master-00001:13 \
   --locator master-00001:14 --locator master-00001:15 --locator master-00001:16 \
   --locator master-00001:17 --locator master-00001:18 --locator master-00001:19 \
-  --locator master-00001:20 --locator master-00001:21 --locator master-00001:22
-python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 100
+  --locator master-00001:20 --locator master-00001:21 --locator master-00001:22 \
+  --locator master-00001:23 --locator master-00001:24 --locator master-00001:25 \
+  --locator master-00001:26
+python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 400
 ```
 
 For another sample, `--stride 16` takes plies 0, 16, 32 and so on. The default stride of 1 collects every position preceding a played move. Omit the game limit to read the whole PGN. Re-running collection can extend the sample at a denser stride.

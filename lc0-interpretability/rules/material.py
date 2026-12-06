@@ -142,6 +142,71 @@ def unrecapturable_piece_capture(context):
             )
 
 
+def bishop_pins_knight_pressuring_center_to_rook(context):
+    board = context.board
+    color = board.turn
+    central_pawns = board.pieces_mask(chess.PAWN, color) & (chess.BB_D4 | chess.BB_E4 | chess.BB_D5 | chess.BB_E5)
+    knights = chess.SquareSet(knight for knight in board.pieces(chess.KNIGHT, not color)
+                             if chess.BB_KNIGHT_ATTACKS[knight] & central_pawns)
+    rooks = board.pieces_mask(chess.ROOK, not color)
+    if not knights or not rooks:
+        return
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    for move in board.generate_legal_moves(from_mask=bishops):
+        if board.is_capture(move):
+            continue
+        child = context.child(move)
+        attacked_knights = child.attacks(move.to_square) & knights
+        for knight in attacked_knights:
+            for rook in chess.scan_forward(rooks):
+                between = chess.between(move.to_square, rook)
+                knight_bit = chess.BB_SQUARES[knight]
+                if between & child.occupied == knight_bit:
+                    yield Explanation(
+                        move, "bishop_pins_knight_pressuring_center_to_rook",
+                        ("The bishop attacks a knight that stands alone between it and a rook.",
+                         "The knight also attacks a friendly central pawn."),
+                        bindings=(("bishop", move.to_square), ("knight", knight), ("rook", rook),
+                                  ("central_pawn", chess.lsb(chess.BB_KNIGHT_ATTACKS[knight] & central_pawns))),
+                        lines=((move,),),
+                    )
+
+
+def supported_knight_attacks_bishop_in_center(context):
+    board = context.board
+    color = board.turn
+    forward = 8 if color else -8
+    near_center = (chess.BB_D4 | chess.BB_E4) if color else (chess.BB_D5 | chess.BB_E5)
+    far_center = (chess.BB_D5 | chess.BB_E5) if color else (chess.BB_D4 | chess.BB_E4)
+    central_pawns = board.pieces_mask(chess.PAWN, not color) & far_center
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    bishops = board.pieces_mask(chess.BISHOP, not color)
+    queens = board.pieces_mask(chess.QUEEN, color)
+    if not central_pawns or not bishops or not queens:
+        return
+    for move in board.generate_legal_moves(from_mask=knights, to_mask=near_center):
+        landing = move.to_square
+        pawn = landing + forward
+        if not chess.BB_SQUARES[pawn] & central_pawns:
+            continue
+        attacked_bishops = chess.BB_KNIGHT_ATTACKS[landing] & bishops
+        if not attacked_bishops:
+            continue
+        child = context.child(move)
+        for queen in child.attackers(color, landing) & queens:
+            if (chess.square_file(queen) == chess.square_file(landing)
+                    or chess.square_rank(queen) == chess.square_rank(landing)):
+                continue
+            yield Explanation(
+                move, "supported_knight_attacks_bishop_in_center",
+                ("A queen on a diagonal backs the knight on a central square.",
+                 "The knight blocks the opposing pawn ahead and attacks a bishop."),
+                bindings=(("knight", landing), ("queen", queen), ("opposing_pawn", pawn),
+                          ("bishop", chess.lsb(attacked_bishops))),
+                lines=((move,),),
+            )
+
+
 # Tested-by: test_reasoning.MechanicsTests.test_absolute_pin_distinguishes_geometry_from_legal_recapture
 def captures_against_pinned_defenders(context):
     board = context.board

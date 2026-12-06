@@ -200,6 +200,34 @@ class AnalysisTests(unittest.TestCase):
             if played:
                 board.push_uci(played)
 
+    def test_queue_center_exchange_and_minor_piece_pressure(self):
+        board = chess.Board()
+        for move in ("d2d4 g8f6 g1f3 d7d5 e2e3 c8f5 c2c4 c7c6 b1c3 e7e6 f1d3 f5d3 "
+                     "d1d3 b8d7 b2b3 f8d6 e1g1 e8g8 c1b2 d8e7 a1d1 a8d8 f1e1").split():
+            board.push_uci(move)
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        for played, expected, rule, control in (
+            ("d5c4", "d6b4", "bishop_pins_knight_pressuring_center_to_rook", (chess.E1, chess.F1)),
+            ("b3c4", "b3c4", "pawn_capture_forms_central_pair", (chess.D4, None)),
+            ("e6e5", "e6e5", "pawn_break_supported_by_bishop_and_queen", (chess.E7, chess.C7)),
+            (None, "c3e4", "supported_knight_attacks_bishop_in_center", (chess.E5, None)),
+        ):
+            with self.subTest(ply=board.ply()):
+                analysis = analyze(board)
+                features = Features.from_analysis(analysis)
+                prediction = model.predict((move.uci() for move in analysis.moves), features)
+                self.assertEqual(prediction.best_move, expected)
+                self.assertIn(rule, features.moves[expected])
+                edited = board.copy()
+                source, destination = control
+                piece = edited.remove_piece_at(source)
+                if destination is not None:
+                    edited.set_piece_at(destination, piece)
+                self.assertFalse(any(match.rule == rule and match.move.uci() == expected
+                                     for match in analyze(edited).matches))
+            if played:
+                board.push_uci(played)
+
     def test_partial_geometry_survives_broken_mate(self):
         board = case_board()
         move = board.parse_san("Rxf7+")
