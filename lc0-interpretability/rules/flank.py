@@ -61,6 +61,39 @@ def rook_backed_edge_pawn_challenges_flank_pawn(context):
             )
 
 
+def rook_backed_edge_pawn_chases_queen_attacking_knight(context):
+    board = context.board
+    color = board.turn
+    rooks = board.pieces_mask(chess.ROOK, color) & EDGE_FILES
+    queens = board.pieces_mask(chess.QUEEN, not color)
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    bishops = board.pieces_mask(chess.BISHOP, not color)
+    if not all((rooks, queens, knights, bishops)):
+        return
+    for landing, move in context.query(double_pawn_advances).items():
+        if not chess.BB_SQUARES[landing] & EDGE_FILES:
+            continue
+        targets = chess.BB_PAWN_ATTACKS[color][landing] & queens
+        if not targets:
+            continue
+        child = context.child(move)
+        target = chess.BB_SQUARES[landing]
+        for take in child.generate_legal_captures(from_mask=targets, to_mask=target):
+            pressured = board.attacks_mask(take.from_square) & knights
+            if not any(board.attackers_mask(not color, knight) & bishops for knight in chess.scan_forward(pressured)):
+                continue
+            reply = next(play(child, take).generate_legal_captures(
+                from_mask=rooks & chess.BB_FILES[chess.square_file(landing)], to_mask=target), None)
+            if reply:
+                yield Explanation(
+                    move, "rook_backed_edge_pawn_chases_queen_attacking_knight",
+                    ("The rook-backed pawn attacks the queen that is joining a bishop's pressure on the knight.",
+                     "Taking the pawn lets the rook capture the queen."),
+                    bindings=(("pawn", landing), ("queen", take.from_square), ("rook", reply.from_square)),
+                    lines=((move, take, reply),),
+                )
+
+
 def flank_pawn_escapes_pawn_and_attacks_minor(context):
     board = context.board
     color = board.turn
