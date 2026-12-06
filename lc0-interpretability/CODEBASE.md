@@ -461,6 +461,31 @@ At ply 60, `Nxc3` removes the fork on the b1 knight and b5 rook. Removing the c3
 
 All twelve disagreements entered the 2,400-epoch queue fit. The updated readout matched all 108 checked positions across the two games. The dataloader recorded checks for `master-00002:50` through `:61` on 2026-12-06.
 
+## Carlsen–Brameld final rook and king-shelter tactics
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 62 | Ne2 | 62.15% | 61.98% |
+| 63 | ...Ra4 | 67.30% | 67.12% |
+| 64 | h5 | 36.85% | 14.04% |
+| 65 | ...Bxa3 | 25.67% | 25.17% |
+| 66 | Rxa3 | 58.18% | 58.09% |
+| 67 | ...Bb4+ | 23.22% | 22.58% |
+| 68 | Kf1 | 85.25% | 84.39% |
+| 69 | ...h5 | 21.42% | 12.25% |
+
+At ply 62, `Ne2` escapes the c8 rook and attacks the d4 rook. Moving the d4 rook to e4 flipped the `Ne2`–`Nd1` margin from +1.586 to −0.160. The edited final-block e2 token moved the clean margin to −2.256, and the reciprocal restored +3.777. At ply 63, `...Ra4` protects a5 and attacks a3 along the same file. The line `Rxa5 Rxa5` shows why White can no longer take the pawn freely. Removing a3 flipped the `Ra4`–`Rd2` margin from +1.400 to −4.082. The first-block a3 swap moved the clean margin to −3.513, with a reciprocal margin of +1.620.
+
+At ply 64, `h5` gains space against Black's shelter. White can answer `...g6` with `hxg6`, or capture en passant after `...g5`. Moving the g7 pawn to g6 flipped the `h5`–`Nf4` margin from +0.828 to −1.601. The edited first-block g7 token moved it to −2.113. The reciprocal stayed negative at −3.055, while the final-block h5 reciprocal returned +0.360. The rule checks both pawn advances and gives priority to rescuing hanging pieces when a capture is available.
+
+At ply 65, `...Bxa3` takes the pawn under the a4 rook's cover. If White plays `Rxa3`, Black can recapture with the rook. The bishop also covers c1 for the other rook against the king on e1. Moving the a4 rook to d4 flipped the `Bxa3`–`Rxa3` margin from +1.202 to −0.468. The edited first-block a4 token moved it to −0.332, and the reciprocal restored +1.003. At ply 66, the played `...Rxa3` leaves White the trade `Rxa3 Bxa3`. Removing the f8 bishop made the rook capture stronger, increasing its margin against `Rab1` from +1.198 to +5.201. White can then win the rook outright.
+
+At ply 67, `...Bb4+` is backed by the a5 pawn, and `Kd1` permits `...Rd3#`. Removing the pawn flipped the `Bb4+`–`g6` margin from +0.444 to −5.456. The first-block a5 swap moved the clean margin to −5.472, with a reciprocal margin of +0.385. At ply 68, `Kf1` avoids mate and keeps the material. Capturing on b4 loses the exchange even after a rook recaptures on b4, and `Nc3` lets Black take the blocking knight. Removing a5 made `R5xb4` the first choice. The edited first-block a5 token cut the clean `Kf1`–`Kd1` margin from +2.275 to +0.375, and the reciprocal restored +2.411.
+
+At ply 69, `...h5` blocks the h4 pawn and covers g4. `...h6` was only 0.018 logit behind. Moving White's e2 knight to f4, where it could take on h5, flipped the margin against `...h6` to −2.344. The final-block h5 swap moved the clean margin to −2.092. Removing h4 instead made `...g5` first, while `...h5` stayed ahead of `...h6`.
+
+All eight disagreements entered the 2,400-epoch queue fit. The readout agrees with the top T1 move on all 70 Carlsen–Brameld positions and all 46 Edvardsen–Carlsen positions. The two h-pawn advances remain underweighted. The dataloader recorded checks for `master-00002:62` through `:69` on 2026-12-06. These finish Carlsen–Brameld, Gausdal 2001. The source PGN records a Black win after `35...Rd3`.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -515,7 +540,10 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00002:50 --locator master-00002:51 --locator master-00002:52 \
   --locator master-00002:53 --locator master-00002:54 --locator master-00002:55 \
   --locator master-00002:56 --locator master-00002:57 --locator master-00002:58 \
-  --locator master-00002:59 --locator master-00002:60 --locator master-00002:61
+  --locator master-00002:59 --locator master-00002:60 --locator master-00002:61 \
+  --locator master-00002:62 --locator master-00002:63 --locator master-00002:64 \
+  --locator master-00002:65 --locator master-00002:66 --locator master-00002:67 \
+  --locator master-00002:68 --locator master-00002:69
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400
 ```
 

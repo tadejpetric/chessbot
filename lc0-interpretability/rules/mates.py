@@ -28,6 +28,41 @@ def immediate_mates(context):
         yield Explanation(move, "back_rank_mate" if back_rank else "immediate_mate", (fact,), ((move,),), Strength.MATE)
 
 
+def pawn_backed_bishop_check_with_mate_branch(context):
+    board = context.board
+    color = board.turn
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    pawns = board.pieces_mask(chess.PAWN, color)
+    rooks = board.pieces_mask(chess.ROOK, color)
+    king = board.king(not color)
+    if king is None or not all((bishops, pawns, rooks)):
+        return
+    for move in board.generate_legal_moves(from_mask=bishops):
+        if move not in context.checking_moves:
+            continue
+        child = context.child(move)
+        target = chess.BB_SQUARES[move.to_square]
+        recaptures = []
+        for reply in child.generate_legal_captures(to_mask=target):
+            recapture = next(play(child, reply).generate_legal_captures(from_mask=pawns, to_mask=target), None)
+            if recapture:
+                recaptures.append((move, reply, recapture))
+        if not recaptures:
+            continue
+        for escape in child.generate_legal_moves(from_mask=chess.BB_SQUARES[king]):
+            if child.is_capture(escape):
+                continue
+            mate = next(mating_checks(play(child, escape), rooks), None)
+            if mate:
+                yield Explanation(
+                    move, "pawn_backed_bishop_check_with_mate_branch",
+                    ("A pawn can recapture if the checking bishop is taken.",
+                     "One king escape allows a rook mate."),
+                    bindings=(("bishop", move.to_square), ("mating_rook", mate.from_square)),
+                    lines=((move, escape, mate), *recaptures),
+                )
+
+
 # Tested-by: test_reasoning.MechanicsTests.test_quiet_mate_threat_is_verified_against_all_defenses
 def quiet_mate_threats(context):
     board = context.board

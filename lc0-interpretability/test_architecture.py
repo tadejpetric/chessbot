@@ -557,6 +557,40 @@ class AnalysisTests(unittest.TestCase):
                                          for match in analyze(edited).matches))
             board.push_uci(played)
 
+    def test_second_queue_game_final_rook_and_king_shelter_tactics(self):
+        board = chess.Board("2r2bk1/5ppp/4p3/pR1pP3/3r3P/P1N3P1/5P2/R4K2 w - - 0 32")
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        for played, expected, rule, control in (
+            ("c3e2", "c3e2", "knight_evades_rook_and_attacks_other_rook", {chess.C8: None, chess.A8: "r"}),
+            ("d4a4", "d4a4", "rook_guards_pawn_and_attacks_its_opponent", {chess.A3: None}),
+            ("f1e1", "h4h5", "edge_pawn_restricts_shelter_pawn", {chess.G7: None, chess.G6: "p"}),
+            ("a4a3", "f8a3", "bishop_takes_pawn_under_rook_cover", {chess.C8: None, chess.D8: "r"}),
+            ("a1b1", "a1a3", "rook_trades_with_invader_on_edge_file", {chess.F8: None}),
+            ("f8b4", "f8b4", "pawn_backed_bishop_check_with_mate_branch", {chess.A5: None}),
+            ("e1f1", "e1f1", "king_evasion_avoids_mate_and_exchange_loss", {chess.A5: None}),
+            ("a3d3", "h7h5", "shelter_edge_pawn_locks_opposing_pawn", {chess.E2: None, chess.F4: "N"}),
+        ):
+            with self.subTest(ply=board.ply()):
+                analysis = analyze(board)
+                features = Features.from_analysis(analysis)
+                self.assertEqual(model.predict((move.uci() for move in analysis.moves), features).best_move, expected)
+                self.assertIn(rule, features.moves[expected])
+                for match in analysis.matches:
+                    if match.rule != rule or match.move.uci() != expected:
+                        continue
+                    for line in match.lines:
+                        position = board.copy(stack=False)
+                        for move in line:
+                            self.assertIn(move, position.legal_moves)
+                            position.push(move)
+                edited = board.copy(stack=False)
+                for square, symbol in control.items():
+                    edited.set_piece_at(square, chess.Piece.from_symbol(symbol) if symbol else None)
+                self.assertTrue(edited.is_valid())
+                self.assertFalse(any(match.rule == rule and match.move.uci() == expected
+                                     for match in analyze(edited).matches))
+            board.push_uci(played)
+
     def test_partial_geometry_survives_broken_mate(self):
         board = case_board()
         move = board.parse_san("Rxf7+")

@@ -743,6 +743,104 @@ def rook_capture_unmasks_attack_on_knight(context):
                 )
 
 
+def rook_guards_pawn_and_attacks_its_opponent(context):
+    board = context.board
+    color = board.turn
+    rooks = board.pieces_mask(chess.ROOK, color)
+    enemy_rooks = board.pieces_mask(chess.ROOK, not color)
+    pawns = board.pieces_mask(chess.PAWN, color)
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    edge = chess.BB_FILE_A | chess.BB_FILE_H
+    if not all((rooks, enemy_rooks, pawns & edge, enemy_pawns & edge)):
+        return
+    for move in board.generate_legal_moves(from_mask=rooks, to_mask=edge):
+        if board.is_capture(move):
+            continue
+        square = move.to_square
+        child = context.child(move)
+        line = child.attacks_mask(square) & chess.BB_FILES[chess.square_file(square)]
+        if not (line & pawns and line & enemy_pawns):
+            continue
+        if any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[square])):
+            continue
+        for take in child.generate_legal_captures(from_mask=enemy_rooks, to_mask=line & pawns):
+            reply = chess.Move(square, take.to_square)
+            if reply in play(child, take).legal_moves:
+                yield Explanation(
+                    move, "rook_guards_pawn_and_attacks_its_opponent",
+                    ("The rook guards its pawn against the opposing rook and attacks the enemy pawn on the same file.",),
+                    bindings=(("rook", square), ("guarded_pawn", take.to_square),
+                              ("attacked_pawn", chess.lsb(line & enemy_pawns))),
+                    lines=((move, take, reply),),
+                )
+
+
+def bishop_takes_pawn_under_rook_cover(context):
+    board = context.board
+    color = board.turn
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    rooks = board.pieces_mask(chess.ROOK, color)
+    enemy_rooks = board.pieces_mask(chess.ROOK, not color)
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    edge = chess.BB_FILE_A | chess.BB_FILE_H
+    king = board.king(not color)
+    home_rank = chess.BB_RANK_8 if color else chess.BB_RANK_1
+    if (king is None or rooks.bit_count() < 2 or not (enemy_rooks and enemy_pawns & edge)
+            or not home_rank & chess.BB_SQUARES[king]):
+        return
+    for move in board.generate_legal_captures(from_mask=bishops, to_mask=enemy_pawns & edge):
+        square = move.to_square
+        target = chess.BB_SQUARES[square]
+        file = chess.BB_FILES[chess.square_file(square)]
+        alternatives = tuple(board.generate_legal_captures(from_mask=rooks & file, to_mask=target))
+        child = context.child(move)
+        if not alternatives or child.is_check():
+            continue
+        advance = child.copy(stack=False)
+        advance.turn = color
+        advance.ep_square = None
+        entry = next((check for check in advance.generate_legal_moves(
+            from_mask=rooks & ~file, to_mask=child.attacks_mask(square) & home_rank)
+            if advance.gives_check(check)), None)
+        if entry is None:
+            continue
+        for take in child.generate_legal_captures(from_mask=enemy_rooks & file, to_mask=target):
+            after = play(child, take)
+            for rook_capture in alternatives:
+                reply = chess.Move(rook_capture.from_square, square)
+                if reply in after.legal_moves:
+                    yield Explanation(
+                        move, "bishop_takes_pawn_under_rook_cover",
+                        ("The bishop takes the pawn under rook cover.",
+                         "The bishop also supports an entry square for the other rook on the back rank."),
+                        bindings=(("bishop", square), ("covering_rook", reply.from_square),
+                                  ("entry_square", entry.to_square)),
+                        lines=((move, take, reply),),
+                    )
+
+
+def rook_trades_with_invader_on_edge_file(context):
+    board = context.board
+    color = board.turn
+    rooks = board.pieces_mask(chess.ROOK, color)
+    enemy_rooks = board.pieces_mask(chess.ROOK, not color)
+    enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
+    edge = chess.BB_FILE_A | chess.BB_FILE_H
+    home_rank = chess.BB_RANK_1 if color else chess.BB_RANK_8
+    for move in board.generate_legal_captures(from_mask=rooks & edge & home_rank, to_mask=enemy_rooks & edge):
+        if chess.square_file(move.from_square) != chess.square_file(move.to_square):
+            continue
+        child = context.child(move)
+        for reply in child.generate_legal_captures(
+                from_mask=enemy_bishops, to_mask=chess.BB_SQUARES[move.to_square]):
+            yield Explanation(
+                move, "rook_trades_with_invader_on_edge_file",
+                ("The rook trades off the opposing rook that has invaded its file.",),
+                bindings=(("invading_rook", move.to_square), ("opposing_bishop", reply.from_square)),
+                lines=((move, reply),),
+            )
+
+
 def supported_knight_attacks_bishop_in_center(context):
     board = context.board
     color = board.turn

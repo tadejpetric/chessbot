@@ -24,7 +24,9 @@ def can_fork_queen(context):
 RULES = (
     mates.immediate_mates,
     When(has_heavy_piece, (rook_bishop.matches, mates.sacrifices_for_mate, mates.quiet_mate_threats)),
+    mates.pawn_backed_bishop_check_with_mate_branch,
     When(in_check, (defense.only_safe_evasion,)),
+    defense.knight_evades_rook_and_attacks_other_rook,
     defense.queen_evades_bishop_behind_contested_pawn,
     defense.rook_backed_knight_screens_queen_exchange,
     defense.rook_lifts_to_guard_pawn_attacked_by_knight,
@@ -50,6 +52,9 @@ RULES = (
     material.knight_removes_pawn_defending_rook_target,
     material.knight_captures_knight_forking_rook,
     material.rook_capture_unmasks_attack_on_knight,
+    material.rook_guards_pawn_and_attacks_its_opponent,
+    material.bishop_takes_pawn_under_rook_cover,
+    material.rook_trades_with_invader_on_edge_file,
     material.queen_adds_pressure_to_screened_bishop,
     material.queen_attacks_knight_and_its_edge_pawn,
     material.bishops_exchange_near_king_shelter,
@@ -89,6 +94,8 @@ RULES = (
     flank.pawn_prepares_rook_backed_break,
     flank.pawn_break_with_rook_and_pawn_support,
     flank.central_pawn_captures_to_open_knight_square,
+    flank.edge_pawn_restricts_shelter_pawn,
+    flank.shelter_edge_pawn_locks_opposing_pawn,
 )
 
 

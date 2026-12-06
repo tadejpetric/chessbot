@@ -6,6 +6,32 @@ from .core import Explanation, Strength
 from .geometry import mating_checks, play
 
 
+PIECE_VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}
+
+
+def material_gain(board, move):
+    captured = chess.PAWN if board.is_en_passant(move) else board.piece_type_at(move.to_square)
+    promotion_gain = PIECE_VALUES[move.promotion] - PIECE_VALUES[chess.PAWN] if move.promotion else 0
+    return PIECE_VALUES.get(captured, 0) + promotion_gain
+
+
+def evasion_material_loss(context, move):
+    board = context.board
+    if board.piece_type_at(move.from_square) == chess.KING:
+        return None
+    gained = material_gain(board, move)
+    child = context.child(move)
+    target = chess.BB_SQUARES[move.to_square]
+    for take in child.generate_legal_captures(to_mask=target):
+        response = play(child, take)
+        reply = max(response.generate_legal_captures(to_mask=target),
+                    key=lambda capture: material_gain(response, capture), default=None)
+        recovered = material_gain(response, reply) if reply else 0
+        if material_gain(child, take) > gained + recovered:
+            return (move, take, reply) if reply else (move, take)
+    return None
+
+
 # Tested-by: test_reasoning.MechanicsTests.test_defender_must_interpose_when_king_escape_allows_mate
 def only_safe_evasion(context):
     board = context.board
@@ -21,7 +47,23 @@ def only_safe_evasion(context):
     for move, mate in refuted:
         yield Explanation(move, "allows_mate_after_evasion",
                           ("The opponent has an immediate mate.",), ((move, mate),))
-    if len(safe) != 1 or not refuted:
+    if not refuted:
+        return
+    if len(safe) > 1:
+        king_moves = [move for move in safe if board.piece_type_at(move.from_square) == chess.KING]
+        if len(king_moves) != 1:
+            return
+        king_move = king_moves[0]
+        losses = tuple(evasion_material_loss(context, move) for move in safe if move != king_move)
+        if all(losses):
+            yield Explanation(
+                king_move, "king_evasion_avoids_mate_and_exchange_loss",
+                ("The king can escape without allowing mate in one.",
+                 "The other evasions allow mate or lose material on the evasion square."),
+                lines=((king_move,), *refuted, *losses),
+            )
+        return
+    if not safe:
         return
     move = safe[0]
     is_block = board.piece_type_at(move.from_square) != chess.KING and not board.is_capture(move)
@@ -31,6 +73,32 @@ def only_safe_evasion(context):
         (fact, "Every other legal evasion gives the opponent an immediate mate."),
         tuple(refuted), Strength.ONLY_SAFE_EVASION,
     )
+
+
+def knight_evades_rook_and_attacks_other_rook(context):
+    board = context.board
+    color = board.turn
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    rooks = board.pieces_mask(chess.ROOK, not color)
+    if rooks.bit_count() < 2:
+        return
+    for knight in chess.scan_forward(knights):
+        attackers = board.attackers_mask(not color, knight) & rooks
+        if not attackers:
+            continue
+        for move in board.generate_legal_moves(from_mask=chess.BB_SQUARES[knight]):
+            targets = chess.BB_KNIGHT_ATTACKS[move.to_square] & rooks & ~attackers
+            if not targets or board.is_capture(move):
+                continue
+            child = context.child(move)
+            if not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+                yield Explanation(
+                    move, "knight_evades_rook_and_attacks_other_rook",
+                    ("The knight escapes one rook's line and attacks the other rook.",),
+                    bindings=(("knight", move.to_square), ("attacking_rook", chess.lsb(attackers)),
+                              ("threatened_rook", chess.lsb(targets))),
+                    lines=((move,),),
+                )
 
 
 def queen_evades_bishop_behind_contested_pawn(context):

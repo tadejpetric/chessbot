@@ -269,6 +269,88 @@ def central_pawn_captures_to_open_knight_square(context):
                 )
 
 
+def has_hanging_piece(context):
+    board = context.board
+    color = board.turn
+    pieces = board.occupied_co[color] & ~(board.pawns | board.kings)
+    opponent = board.copy(stack=False)
+    opponent.turn = not color
+    opponent.ep_square = None
+    return any(not any(play(opponent, take).generate_legal_captures(to_mask=chess.BB_SQUARES[take.to_square]))
+               for take in opponent.generate_legal_captures(to_mask=pieces))
+
+
+def edge_pawn_restricts_shelter_pawn(context):
+    board = context.board
+    color = board.turn
+    king = board.king(not color)
+    if board.queens or king is None or board.is_check():
+        return
+    pawns = board.pieces_mask(chess.PAWN, color)
+    enemy_home = chess.BB_RANK_7 if color else chess.BB_RANK_2
+    shelter = board.pieces_mask(chess.PAWN, not color) & enemy_home
+    forward = 8 if color else -8
+    for move in board.generate_legal_moves(from_mask=pawns & EDGE_FILES):
+        source, target = move.from_square, move.to_square
+        if target - source != forward or abs(chess.square_file(king) - chess.square_file(target)) > 1:
+            continue
+        controlled = chess.BB_PAWN_ATTACKS[color][target]
+        pawn_origins = (controlled << 8 if color else controlled >> 8) & shelter
+        if not pawn_origins:
+            continue
+        child = context.child(move)
+        if any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[target])):
+            continue
+        replies = tuple(child.generate_legal_moves(from_mask=pawn_origins))
+        lines = []
+        for reply in replies:
+            after = play(child, reply)
+            capture = next(after.generate_legal_captures(from_mask=chess.BB_SQUARES[target]), None)
+            if not capture or (capture.to_square != reply.to_square and not after.is_en_passant(capture)):
+                break
+            lines.append((move, reply, capture))
+        else:
+            if lines and not context.query(has_hanging_piece):
+                yield Explanation(
+                    move, "edge_pawn_restricts_shelter_pawn",
+                    ("Advancing the edge pawn lets it capture if the adjacent shelter pawn comes forward.",),
+                    bindings=(("pawn", target), ("shelter_pawn", chess.lsb(pawn_origins))),
+                    lines=tuple(lines),
+                )
+
+
+def shelter_edge_pawn_locks_opposing_pawn(context):
+    board = context.board
+    color = board.turn
+    king = board.king(color)
+    if board.queens or king is None:
+        return
+    home_rank = chess.BB_RANK_2 if color else chess.BB_RANK_7
+    shelter = board.pieces_mask(chess.PAWN, color) & home_rank
+    opposing_pawns = board.pieces_mask(chess.PAWN, not color)
+    forward = 8 if color else -8
+    for target, move in context.query(double_pawn_advances).items():
+        if not chess.BB_SQUARES[target] & EDGE_FILES:
+            continue
+        if abs(chess.square_file(king) - chess.square_file(target)) != 1:
+            continue
+        opposing_square = target + forward
+        if not opposing_pawns & chess.BB_SQUARES[opposing_square]:
+            continue
+        cover = chess.BB_PAWN_ATTACKS[color][target]
+        if not any(abs(chess.square_file(pawn) - chess.square_file(target)) == 1
+                   for pawn in chess.scan_forward(shelter)):
+            continue
+        child = context.child(move)
+        if not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[target])):
+            yield Explanation(
+                move, "shelter_edge_pawn_locks_opposing_pawn",
+                ("The double advance stops the opposing edge pawn and controls the adjacent square.",),
+                bindings=(("pawn", target), ("blocked_pawn", opposing_square), ("covered_square", chess.lsb(cover))),
+                lines=((move,),),
+            )
+
+
 def edge_pawn_thrusts_against_knight_backed_bishop(board):
     color = board.turn
     forward = 8 if color else -8
