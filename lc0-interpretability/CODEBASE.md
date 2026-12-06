@@ -359,6 +359,25 @@ At ply 27, `...Bg6` attacks the c2 queen, and `Qxg6 fxg6` is legal. Moving the q
 
 The dataloader recorded checks for `master-00002:18` through `:27` on 2026-12-06.
 
+## Carlsen–Brameld bishop exchanges
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 28 | Qb3 | 38.53% | 34.27% |
+| 29 | ...Bxd3 | 36.78% | 30.18% |
+| 30 | Bxg6 | 31.98% | 33.84% |
+| 31 | ...Bxd3 | 29.14% | 33.41% |
+| 32 | Bxg6 | 37.60% | 35.30% |
+| 33 | ...Bxd3 | 33.24% | 35.28% |
+
+At ply 28, `Qb3` escapes the g6 bishop, backs the attacked b4 pawn and attacks d5. The b6 knight and b7 pawn stand farther down the b-file. Removing b4 flipped the `Qb3`–`Bd3` margin from +0.387 to −2.291. The first-block b4 token swap brought the clean margin to −2.028 and the reciprocal swap restored +0.130. Moving the b6 knight to c8 or the b7 pawn to a7 also displaced `Qb3`. Moving the g6 bishop to h5 removed the attack on the queen and changed the first choice to `Bd3`.
+
+At plies 29, 31 and 33, `...Bxd3` trades the g6 bishop before White can take on g6 and draw a pawn out of Black's king shelter. Black can take first even when White can reply `Qxd3`. Moving the king from g8 to h8 flipped the capture's margin against the clean runner-up on all three roots. Moving h7 to h6 increased the full-edit margin on all three, and moving the queen from c2 to b3 increased the `Bxd3` logit on all three. At ply 29, the edited first-block h7 token moved the clean margin against `...axb4` from +0.532 to +1.505, with the reciprocal moving the edited margin from +1.887 to −0.064. The rule checks the reverse capture and the legal shelter-pawn recapture it would permit.
+
+At plies 30 and 32, the queen backs `Bxg6` on the c2–g6 diagonal, and either f7 or h7 can recapture. Moving the queen to b3 lowered the capture logits from +1.781 and +2.019 to +0.179 and +0.422. Swapping the edited final-block g6 token reversed both clean margins against `h4`, to −1.977 and −1.335, and reciprocal swaps recovered +2.819 and +2.863. Moving either recapturing pawn forward raised the capture logit. Moving the c6 knight to e7 displaced the capture on both roots, an effect the exchange rule leaves unmodeled.
+
+The dataloader recorded checks for `master-00002:28` through `:33` on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -403,7 +422,9 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00002:16 --locator master-00002:17 --locator master-00002:18 \
   --locator master-00002:19 --locator master-00002:20 --locator master-00002:22 \
   --locator master-00002:23 --locator master-00002:24 --locator master-00002:25 \
-  --locator master-00002:26 --locator master-00002:27
+  --locator master-00002:26 --locator master-00002:27 --locator master-00002:28 \
+  --locator master-00002:29 --locator master-00002:30 --locator master-00002:31 \
+  --locator master-00002:32 --locator master-00002:33
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 800
 ```
 

@@ -319,6 +319,54 @@ def queen_attacks_knight_and_its_edge_pawn(context):
                 )
 
 
+def shelter_pawn_recaptures(board, capture):
+    child = play(board, capture)
+    color = child.turn
+    king = child.king(color)
+    target = capture.to_square
+    if king is None or chess.square_file(king) != chess.square_file(target) or chess.square_distance(king, target) != 2:
+        return ()
+    home_pawns = chess.BB_RANK_2 if color else chess.BB_RANK_7
+    shield = child.pieces_mask(chess.PAWN, color) & home_pawns
+    return tuple(child.generate_legal_captures(from_mask=shield, to_mask=chess.BB_SQUARES[target]))
+
+
+def bishops_exchange_near_king_shelter(context):
+    board = context.board
+    color = board.turn
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    enemies = board.pieces_mask(chess.BISHOP, not color)
+    queens = board.pieces_mask(chess.QUEEN, color)
+    king = board.king(color)
+    for move in board.generate_legal_captures(from_mask=bishops, to_mask=enemies):
+        source, target = move.from_square, move.to_square
+        recaptures = shelter_pawn_recaptures(board, move)
+        if recaptures and board.attackers_mask(color, source) & queens:
+            yield Explanation(
+                move, "queen_backs_bishop_exchange_into_king_shelter",
+                ("The queen backs the bishop along the exchange diagonal.",
+                 "A pawn from the opposing king's shelter can recapture."),
+                lines=tuple((move, reply) for reply in recaptures),
+                bindings=(("bishop", source), ("opposing_bishop", target)),
+            )
+        if king is None or chess.square_file(king) != chess.square_file(source):
+            continue
+        if chess.square_distance(king, source) != 2 or board.is_check():
+            continue
+        opponent = board.copy(stack=False)
+        opponent.turn = not color
+        opponent.ep_square = None
+        reverse = chess.Move(target, source)
+        if reverse in opponent.legal_moves and shelter_pawn_recaptures(opponent, reverse):
+            yield Explanation(
+                move, "bishop_exchanges_to_preserve_king_shelter",
+                ("The bishop can take first. If the opposing bishop took it, a shelter pawn could recapture.",
+                 "Taking now removes that threat to the pawn shelter."),
+                lines=((move,),),
+                bindings=(("bishop", source), ("opposing_bishop", target), ("king", king)),
+            )
+
+
 def bishop_exchange_keeps_connected_flank_pawns(context):
     board = context.board
     if board.queens or board.rooks:
