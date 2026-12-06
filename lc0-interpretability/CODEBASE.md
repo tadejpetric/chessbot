@@ -378,6 +378,32 @@ At plies 30 and 32, the queen backs `Bxg6` on the c2–g6 diagonal, and either f
 
 The dataloader recorded checks for `master-00002:28` through `:33` on 2026-12-06.
 
+## Carlsen–Brameld flank play and queen exchange
+
+| Ply | Native policyhead and T1 first choice | T1 prior | Updated Python prior |
+|---|---|---:|---:|
+| 34 | h5 | 24.08% | 23.46% |
+| 35 | ...h6 | 23.23% | 22.79% |
+| 36 | Nb3 | 47.18% | 46.74% |
+| 37 | ...Qxc2 | 48.27% | 47.99% |
+| 38 | Bxc2 | 89.17% | 86.42% |
+| 39 | ...Bxc2 | 33.18% | 44.80% |
+| 40 | Nxc2 | 92.21% | 84.22% |
+
+At ply 34, `h5` attacks the g6 bishop. If Black plays `...Bxh5`, the queen-backed `Bxh7+` recovers the pawn and forces `...Kh8`. Immediate `Bxg6` lets the e7 knight recapture with the shelter intact. Moving the knight back to c6 flipped the `h5`–`Bxg6` margin from +0.278 to −0.492. Its edited first-block token moved the clean margin to −0.663, and the reciprocal restored +1.657. Moving the c2 queen to b3 also flipped the margin.
+
+At ply 35, `...h6` vacates the pawn that would fall with check after `h5 Bxh5`. On the edited board with the e7 knight back on c6, the `h6`–`Qa4` margin changed from +0.149 to −2.113. The edited first-block e7 token moved it to −3.199, and the reciprocal restored +1.983. Moving the white h4 pawn back to h3 also displaced `...h6`. The two flank rules defer when the queens already face each other. In the actual continuation after `...Qa4`, LC0 ranked `...Qxc2` first in reply to a hypothetical `h5`.
+
+At ply 36, `Nb3` blocks the queens' diagonal. The b1 rook can recapture after `...Qxb3`, while immediate `Qxa4` allows `...Nxa4`. Moving that knight from b6 to b8 made `Qxa4` first and flipped the `Nb3`–`Bxg6` margin from +0.416 to −1.976. The edited first-block b6 token moved the clean margin to −0.666, and the reciprocal restored +0.542.
+
+At ply 37, Black can exchange queens with `...Qxc2 Bxc2`. Replacing the c2 queen with a rook flipped the `Qxc2`–`axb4` margin from +0.942 to −3.688. The edited first-block c2 token moved it to −3.732, and the reciprocal restored +0.784. Removing the d3 bishop lowered the `Qxc2` logit and made `...Bxc2` first. The rule records the queen exchange and the bishop recapture.
+
+At ply 38, `Bxc2 Bxc2 Nxc2` finishes the exchange. The alternative `Nxc2` lets `...Bxd3` win the undefended bishop, despite allowing no immediate recapture on c2. Removing the g6 bishop reduced the `Bxc2`–`Nxc2` margin from +5.070 to +0.069. The edited first-block g6 token moved it to +0.190, and the reciprocal restored +4.748. Moving that bishop to b3 made `Nxc2` first.
+
+The existing rules picked `...Bxc2` at ply 39 and `Nxc2` at ply 40. Moving the e1 knight to f3 increased the `...Bxc2`–`axb4` margin from +0.371 to +4.029. On that edited board the knight could no longer recapture. At ply 40, moving the c2 bishop to b3 changed the preferred move to `Nxb3`. Its edited first-block c2 token moved the original `Nxc2`–`Rc1` margin from +5.144 to −0.528, and the reciprocal restored +1.675.
+
+The five disagreements entered the queue fit. At 800 epochs the fitted readout still ranked the bishop exchange first at plies 34 and 35. At 2,400 epochs it matches all 87 checked positions across the two games. The dataloader recorded checks for `master-00002:34` through `:40` on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -424,8 +450,10 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00002:23 --locator master-00002:24 --locator master-00002:25 \
   --locator master-00002:26 --locator master-00002:27 --locator master-00002:28 \
   --locator master-00002:29 --locator master-00002:30 --locator master-00002:31 \
-  --locator master-00002:32 --locator master-00002:33
-python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 800
+  --locator master-00002:32 --locator master-00002:33 --locator master-00002:34 \
+  --locator master-00002:35 --locator master-00002:36 --locator master-00002:37 \
+  --locator master-00002:38
+python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400
 ```
 
 For another sample, `--stride 16` takes plies 0, 16, 32 and so on. The default stride of 1 collects every position preceding a played move. Omit the game limit to read the whole PGN. Re-running collection can extend the sample at a denser stride.

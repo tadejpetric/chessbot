@@ -3,7 +3,7 @@
 import chess
 
 from .core import Explanation, Strength
-from .geometry import mating_checks
+from .geometry import mating_checks, play
 
 
 # Tested-by: test_reasoning.MechanicsTests.test_defender_must_interpose_when_king_escape_allows_mate
@@ -74,3 +74,38 @@ def queen_evades_bishop_behind_contested_pawn(context):
                         lines=((move,),),
                         bindings=(("queen", target), ("supported_pawn", pawn), ("opposing_knight", knight)),
                     )
+
+
+def rook_backed_knight_screens_queen_exchange(context):
+    board = context.board
+    color = board.turn
+    queens = board.pieces_mask(chess.QUEEN, color)
+    enemy_queens = board.pieces_mask(chess.QUEEN, not color)
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    rooks = board.pieces_mask(chess.ROOK, color)
+    if not all((queens, enemy_queens, knights, enemy_knights, rooks)):
+        return
+    for exchange in board.generate_legal_captures(from_mask=queens, to_mask=enemy_queens):
+        screen = chess.between(exchange.from_square, exchange.to_square)
+        if not screen:
+            continue
+        recapture = next(context.child(exchange).generate_legal_captures(
+            from_mask=enemy_knights, to_mask=chess.BB_SQUARES[exchange.to_square]), None)
+        if recapture is None:
+            continue
+        for move in board.generate_legal_moves(from_mask=knights, to_mask=screen):
+            child = context.child(move)
+            take = chess.Move(exchange.to_square, move.to_square)
+            if take not in child.legal_moves:
+                continue
+            rook_reply = next(play(child, take).generate_legal_captures(
+                from_mask=rooks, to_mask=chess.BB_SQUARES[move.to_square]), None)
+            if rook_reply:
+                yield Explanation(
+                    move, "rook_backed_knight_screens_queen_exchange",
+                    ("The knight screens the two queens and a rook can recapture if the queen takes it.",
+                     "Taking with the queen instead would bring the opposing knight to the exchange square."),
+                    bindings=(("knight", move.to_square), ("rook", rook_reply.from_square)),
+                    lines=((move, take, rook_reply), (exchange, recapture)),
+                )

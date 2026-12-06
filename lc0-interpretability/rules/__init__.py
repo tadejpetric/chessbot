@@ -26,6 +26,7 @@ RULES = (
     When(has_heavy_piece, (rook_bishop.matches, mates.sacrifices_for_mate, mates.quiet_mate_threats)),
     When(in_check, (defense.only_safe_evasion,)),
     defense.queen_evades_bishop_behind_contested_pawn,
+    defense.rook_backed_knight_screens_queen_exchange,
     When(can_fork_queen, (material.royal_knight_forks,)),
     material.captures_against_pinned_defenders,
     material.knight_covers_bishop_retreat,
@@ -34,6 +35,8 @@ RULES = (
     material.bishop_retreat_attacks_pawn_that_chased_it,
     material.bishop_attacks_queen_with_inner_pawn_support,
     material.unrecapturable_piece_capture,
+    material.queen_trades_with_bishop_recapture,
+    material.bishop_takes_queen_without_leaving_bishop_hanging,
     material.knight_capture_unblocks_rook_support,
     material.queen_adds_pressure_to_screened_bishop,
     material.queen_attacks_knight_and_its_edge_pawn,
@@ -68,6 +71,8 @@ RULES = (
     flank.rook_backed_edge_pawn_challenges_flank_pawn,
     flank.flank_pawn_escapes_pawn_and_attacks_minor,
     flank.knight_backed_edge_capture_opens_rook_file,
+    flank.edge_pawn_thrust_with_bishop_countercheck,
+    flank.edge_pawn_leaves_bishop_countercheck_target,
 )
 
 

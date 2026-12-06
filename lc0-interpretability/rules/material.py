@@ -253,6 +253,53 @@ def unrecapturable_piece_capture(context):
                         )
 
 
+def queen_trades_with_bishop_recapture(context):
+    board = context.board
+    own_queens = board.pieces_mask(chess.QUEEN, board.turn)
+    opposing_queens = board.pieces_mask(chess.QUEEN, not board.turn)
+    opposing_bishops = board.pieces_mask(chess.BISHOP, not board.turn)
+    for move in board.generate_legal_captures(from_mask=own_queens, to_mask=opposing_queens):
+        for reply in context.child(move).generate_legal_captures(
+                from_mask=opposing_bishops, to_mask=chess.BB_SQUARES[move.to_square]):
+            yield Explanation(
+                move, "queen_trades_with_bishop_recapture",
+                ("The queen can take the opposing queen and the opposing bishop can recapture.",),
+                bindings=(("exchange_square", move.to_square), ("opposing_bishop", reply.from_square)),
+                lines=((move, reply),),
+            )
+
+
+def bishop_takes_queen_without_leaving_bishop_hanging(context):
+    board = context.board
+    color = board.turn
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
+    enemy_queens = board.pieces_mask(chess.QUEEN, not color)
+    for move in board.generate_legal_captures(from_mask=bishops, to_mask=enemy_queens):
+        target = chess.BB_SQUARES[move.to_square]
+        child = context.child(move)
+        for alternative in board.generate_legal_captures(from_mask=knights, to_mask=target):
+            after_knight = context.child(alternative)
+            for loss in after_knight.generate_legal_captures(
+                    from_mask=enemy_bishops, to_mask=chess.BB_SQUARES[move.from_square]):
+                lost_square = chess.BB_SQUARES[loss.to_square]
+                if any(play(after_knight, loss).generate_legal_captures(to_mask=lost_square)):
+                    continue
+                take = chess.Move(loss.from_square, move.to_square)
+                if take not in child.legal_moves:
+                    continue
+                reply = chess.Move(alternative.from_square, move.to_square)
+                if reply in play(child, take).legal_moves:
+                    yield Explanation(
+                        move, "bishop_takes_queen_without_leaving_bishop_hanging",
+                        ("Taking with the knight would leave the bishop en prise.",
+                         "Taking with the bishop keeps the knight available to finish the exchange."),
+                        bindings=(("bishop", move.from_square), ("opposing_bishop", loss.from_square)),
+                        lines=((move, take, reply), (alternative, loss)),
+                    )
+
+
 def queen_adds_pressure_to_screened_bishop(context):
     board = context.board
     color = board.turn
