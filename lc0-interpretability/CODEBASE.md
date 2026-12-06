@@ -657,6 +657,16 @@ In the game `...e4` attacks the bishop, and `Be2` preserves both `...Rxd1 Bxd1` 
 
 The 21 disagreements at plies 30 through 58 entered the queue fit. Carlsen–Brameld ply 47 also entered this fit after the updated ranking initially lost the previously correct `...bxc5`. The dataloader recorded all 29 remaining positions on 2026-12-06. These complete all 59 Tallaksen–Carlsen positions. The game was drawn after `30.Ke3`.
 
+### Carlsen–Nilssen Sicilian opening
+
+After `1.e4 c5`, `Nf3` develops with the option of `d4 cxd4 Nxd4`. Returning the c5 pawn to c7 switched LC0 to `d4`. At the two black roots where LC0 preferred `...e6`, the pawn prepares a recapture after the queen-backed `...d5`. Removing d7 at the second root displaced `...e6`, and restoring the original first-block d7 token recovered its lead over `...e5`.
+
+In the game, `...cxd4` trades the flank pawn before involving the c6 knight. White's `Nxd4` keeps the queen behind the knight, so `...Nxd4 Qxd4` is possible. Moving the queen off the file reversed LC0's preference, and the original first-block d1 token recovered it. After the played `...e5`, `Nb5` evades the pawn and keeps both c7 and d6 within reach. `...d6` supports e5 and lets the f8 bishop recapture if the knight takes on d6 with check. Moving the knight away from b5 displaced the pawn move.
+
+`c4` adds a second pawn's control of d5 alongside e4. Once White develops the other knight to c3, `...a6` chases the b5 knight. `Na3` retreats under pawn cover. Moving the c3 knight back to b1 gave the attacked knight a different retreat, and removing e5 reopened d4. After the played `...b5`, `Nd5` takes the central square and avoids the potential `...b4` fork. `...Nf6` attacks e4, and the queen can retake if White exchanges on f6. The actual `...Nge7` gives Black the option of `...Nxd5` after White bolsters the outpost with `c4`.
+
+The fifteen disagreements entered the queue fit. All eighteen opening positions were replayed against LC0 and recorded by the dataloader on 2026-12-06.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -753,6 +763,12 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --for-fit --pgn ../datasets/
   --locator master-00004:47 --locator master-00004:48 --locator master-00004:49 \
   --locator master-00004:51 --locator master-00004:52 --locator master-00004:53 \
   --locator master-00004:54 --locator master-00004:55 --locator master-00004:56
+python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positions/master-games.pgn \
+  --locator master-00005:2 --locator master-00005:3 --locator master-00005:5 \
+  --locator master-00005:6 --locator master-00005:7 --locator master-00005:8 \
+  --locator master-00005:9 --locator master-00005:10 --locator master-00005:11 \
+  --locator master-00005:12 --locator master-00005:13 --locator master-00005:14 \
+  --locator master-00005:15 --locator master-00005:16 --locator master-00005:17
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400 --prioritize-moves
 ```
 

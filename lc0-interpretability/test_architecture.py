@@ -21,6 +21,18 @@ from suite_cases import CASES, load_boards
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_sicilian_knight_recaptures_with_queen_cover(self):
+        board = chess.Board("r1bqkbnr/pp1ppppp/2n5/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4")
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        analysis = analyze(board)
+        prediction = model.predict((move.uci() for move in board.legal_moves), Features.from_analysis(analysis))
+        self.assertEqual(prediction.best_move, "f3d4")
+        line = tuple(map(chess.Move.from_uci, ("f3d4", "c6d4", "d1d4")))
+        self.assertTrue(any(match.rule == "knight_takes_center_pawn_with_queen_recapture"
+                            and line in match.lines for match in analysis.matches))
+        for move in line:
+            board.push_uci(move.uci())
+
     def test_bishop_retreat_preserves_recaptures_in_rook_ending(self):
         board = chess.Board("3r2k1/pb3p1p/6p1/2p5/2P1p3/1P1B1P2/P4KPP/3R4 w - - 0 25")
         model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")

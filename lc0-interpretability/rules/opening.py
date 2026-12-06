@@ -268,6 +268,334 @@ def kingside_knight_develops_and_covers_center(context):
         )
 
 
+def knight_develops_to_back_contested_pawn_advance(context):
+    board = context.board
+    color = board.turn
+    home = chess.BB_RANK_1 if color else chess.BB_RANK_8
+    pawns = board.pieces_mask(chess.PAWN, color)
+    if not pawns & CENTER:
+        return
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color) & ~CENTER
+    for square, advance in context.query(double_pawn_advances).items():
+        target = chess.BB_SQUARES[square]
+        if not target & CENTER:
+            continue
+        contested = board.attackers_mask(not color, square) & enemy_pawns
+        if not contested:
+            continue
+        knights = board.pieces_mask(chess.KNIGHT, color) & home
+        natural_squares = (chess.BB_C3 | chess.BB_F3) if color else (chess.BB_C6 | chess.BB_F6)
+        for move in board.generate_legal_moves(from_mask=knights, to_mask=natural_squares):
+            if board.is_capture(move) or not chess.BB_KNIGHT_ATTACKS[move.to_square] & target:
+                continue
+            ready = context.child(move)
+            if ready.is_check() or any(ready.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+                continue
+            turn = play(ready, chess.Move.null())
+            if not turn.is_legal(advance):
+                continue
+            after = play(turn, advance)
+            recapture = chess.Move(move.to_square, advance.to_square)
+            for take in after.generate_legal_captures(from_mask=contested, to_mask=target):
+                if play(after, take).is_legal(recapture):
+                    yield Explanation(
+                        move, "knight_develops_to_back_contested_pawn_advance",
+                        ("The knight develops and can retake if the opposing flank pawn captures after the central advance.",),
+                        bindings=(("break_square", advance.to_square), ("attacking_pawn", take.from_square)),
+                        lines=((move,),),
+                    )
+
+
+def pawn_prepares_queen_backed_center_break(context):
+    board = context.board
+    color = board.turn
+    enemy_home = chess.BB_RANK_8 if color else chess.BB_RANK_1
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color) & CENTER
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color) & ~enemy_home
+    if not enemy_pawns or not enemy_knights:
+        return
+    step = 8 if color else -8
+    pawns = board.pieces_mask(chess.PAWN, color)
+    queen = board.pieces_mask(chess.QUEEN, color)
+    for square, advance in context.query(double_pawn_advances).items():
+        target = chess.BB_SQUARES[square]
+        file = chess.BB_FILES[chess.square_file(advance.from_square)]
+        child = context.child(advance)
+        if not target & CENTER or not child.attackers_mask(color, advance.to_square) & queen & file:
+            continue
+        contested = child.attackers_mask(not color, advance.to_square) & enemy_pawns
+        for move in board.generate_legal_moves(from_mask=pawns):
+            if (move.from_square == advance.from_square or move.to_square - move.from_square != step
+                    or not chess.BB_PAWN_ATTACKS[color][move.to_square] & target or not contested):
+                continue
+            ready = context.child(move)
+            if ready.is_check():
+                continue
+            turn = play(ready, chess.Move.null())
+            if not turn.is_legal(advance):
+                continue
+            after = play(turn, advance)
+            recapture = chess.Move(move.to_square, advance.to_square)
+            for take in after.generate_legal_captures(from_mask=contested, to_mask=target):
+                if play(after, take).is_legal(recapture):
+                    yield Explanation(
+                        move, "pawn_prepares_queen_backed_center_break",
+                        ("The pawn supplies a recapture for the queen-backed central advance.",),
+                        bindings=(("break_square", advance.to_square), ("attacking_pawn", take.from_square)),
+                        lines=((move,),),
+                    )
+
+
+def pawn_and_knight_capture_on_opening_center_file(context):
+    board = context.board
+    color = board.turn
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color) & CENTER
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    own_knights = board.pieces_mask(chess.KNIGHT, color)
+    pawns = board.pieces_mask(chess.PAWN, color)
+    for move in board.generate_legal_captures(from_mask=pawns & ~CENTER, to_mask=enemy_pawns):
+        target = chess.BB_SQUARES[move.to_square]
+        if not any(board.generate_legal_captures(from_mask=own_knights, to_mask=target)):
+            continue
+        child = context.child(move)
+        for take in child.generate_legal_captures(from_mask=enemy_knights, to_mask=target):
+            for reply in play(child, take).generate_legal_captures(from_mask=own_knights, to_mask=target):
+                yield Explanation(
+                    move, "flank_pawn_exchanges_before_contesting_with_knight",
+                    ("The pawn can trade first and the knight can recapture if the opposing knight takes.",),
+                    bindings=(("center", move.to_square), ("knight", reply.from_square)),
+                    lines=((move, take, reply),),
+                )
+    own_queens = board.pieces_mask(chess.QUEEN, color)
+    for move in board.generate_legal_captures(from_mask=own_knights, to_mask=enemy_pawns):
+        target = chess.BB_SQUARES[move.to_square]
+        file = chess.BB_FILES[chess.square_file(move.to_square)]
+        child = context.child(move)
+        if not child.attackers_mask(color, move.to_square) & own_queens & file:
+            continue
+        for take in child.generate_legal_captures(from_mask=enemy_knights, to_mask=target):
+            for reply in play(child, take).generate_legal_captures(from_mask=own_queens & file, to_mask=target):
+                yield Explanation(
+                    move, "knight_takes_center_pawn_with_queen_recapture",
+                    ("The knight takes first and the queen can retake if the opposing knight exchanges.",),
+                    bindings=(("center", move.to_square), ("queen", reply.from_square)),
+                    lines=((move, take, reply),),
+                )
+
+
+def knight_evades_pawn_toward_checking_squares(context):
+    board = context.board
+    color = board.turn
+    king = board.king(not color)
+    if king is None:
+        return
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    knights = board.pieces_mask(chess.KNIGHT, color) & CENTER
+    for move in board.generate_legal_moves(from_mask=knights):
+        source, landing = move.from_square, move.to_square
+        if (board.is_capture(move) or not board.attackers_mask(not color, source) & enemy_pawns
+                or not board.attacks_mask(source) & enemy_knights):
+            continue
+        entries = chess.BB_KNIGHT_ATTACKS[king] & chess.BB_KNIGHT_ATTACKS[landing] & ~board.occupied
+        if entries.bit_count() >= 2 and not any(
+                context.child(move).generate_legal_captures(to_mask=chess.BB_SQUARES[landing])):
+            yield Explanation(
+                move, "knight_evades_pawn_toward_checking_squares",
+                ("The knight leaves the pawn attack for a safe square with two routes toward checks.",),
+                bindings=(("knight", landing), ("opposing_king", king)),
+                lines=((move,),),
+            )
+
+
+def pawn_covers_knight_entry_and_supports_center(context):
+    board = context.board
+    color = board.turn
+    king = board.king(color)
+    if king is None:
+        return
+    step = 8 if color else -8
+    pawns = board.pieces_mask(chess.PAWN, color)
+    opposing_knights = board.pieces_mask(chess.KNIGHT, not color)
+    for move in board.generate_legal_moves(from_mask=pawns):
+        target = move.to_square
+        if target - move.from_square != step or not chess.BB_KNIGHT_ATTACKS[king] & chess.BB_SQUARES[target]:
+            continue
+        support = chess.BB_PAWN_ATTACKS[color][target] & pawns & CENTER
+        child = context.child(move)
+        if not support:
+            continue
+        for take in child.generate_legal_captures(from_mask=opposing_knights, to_mask=chess.BB_SQUARES[target]):
+            bishops = child.pieces_mask(chess.BISHOP, color)
+            for reply in play(child, take).generate_legal_captures(from_mask=bishops, to_mask=chess.BB_SQUARES[target]):
+                yield Explanation(
+                    move, "pawn_covers_knight_entry_and_supports_center",
+                    ("The pawn supports the center and takes away a clean knight entry with check.",),
+                    bindings=(("central_pawn", chess.lsb(support)), ("entry_square", target)),
+                    lines=((move, take, reply),),
+                )
+
+
+def flank_pawn_joins_center_outpost(context):
+    board = context.board
+    color = board.turn
+    own_pawns = board.pieces_mask(chess.PAWN, color) & CENTER
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    enemy_pawns = board.pieces(chess.PAWN, not color)
+    enemy_near_center = (chess.BB_RANK_5 if color else chess.BB_RANK_4) & CENTER
+    for pawn in enemy_pawns & enemy_near_center:
+        for base in board.attackers(not color, pawn) & enemy_pawns:
+            pressure = board.attackers_mask(color, base) & knights
+            for square, move in context.query(double_pawn_advances).items():
+                desired = chess.BB_PAWN_ATTACKS[color][square] & enemy_near_center
+                desired &= ~board.occupied | knights
+                if not any(board.attackers_mask(color, outpost) & own_pawns
+                           for outpost in chess.scan_forward(desired)):
+                    continue
+                if pressure or desired & knights:
+                    yield Explanation(
+                        move, "flank_pawn_joins_center_outpost",
+                        ("The flank pawn joins a central pawn in controlling an outpost beside the opposing pawn chain.",),
+                        bindings=(("outpost", chess.lsb(desired)), ("opposing_pawn", pawn)),
+                        lines=((move,),),
+                    )
+
+
+def edge_pawn_chases_supported_knight_from_entry(context):
+    board = context.board
+    color = board.turn
+    king = board.king(color)
+    if king is None:
+        return
+    advance = 8 if color else -8
+    home = chess.BB_RANK_2 if color else chess.BB_RANK_7
+    edge = chess.BB_FILE_A | chess.BB_FILE_H
+    pawns = board.pieces_mask(chess.PAWN, color)
+    opposing_knights = board.pieces_mask(chess.KNIGHT, not color)
+    for move in board.generate_legal_moves(from_mask=pawns & home & edge):
+        if move.to_square - move.from_square != advance:
+            continue
+        attacked = chess.BB_PAWN_ATTACKS[color][move.to_square] & opposing_knights
+        for knight in chess.scan_forward(attacked):
+            entry = chess.BB_KNIGHT_ATTACKS[knight] & chess.BB_KNIGHT_ATTACKS[king]
+            if entry & pawns and board.attackers_mask(not color, knight) & opposing_knights:
+                yield Explanation(
+                    move, "edge_pawn_chases_supported_knight_from_entry",
+                    ("The edge pawn drives back a supported knight that can enter with check.",),
+                    bindings=(("opposing_knight", knight),),
+                    lines=((move,),),
+                )
+
+
+def knight_evades_edge_pawn_under_pawn_cover(context):
+    board = context.board
+    color = board.turn
+    edge = chess.BB_FILE_A | chess.BB_FILE_H
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    own_pawns = board.pieces_mask(chess.PAWN, color)
+    for move in board.generate_legal_moves(from_mask=board.pieces_mask(chess.KNIGHT, color), to_mask=edge):
+        if board.is_capture(move) or not board.attackers_mask(not color, move.from_square) & enemy_pawns & edge:
+            continue
+        child = context.child(move)
+        land = move.to_square
+        support = child.attackers_mask(color, land) & own_pawns
+        if support and not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[land])):
+            yield Explanation(
+                move, "knight_evades_edge_pawn_under_pawn_cover",
+                ("The knight retreats from the edge pawn to a safe square backed by a friendly pawn.",),
+                bindings=(("knight", land), ("supporting_pawn", chess.lsb(support))),
+                lines=((move,),),
+            )
+
+
+def kingside_knight_develops_against_opposing_center_pawn(context):
+    board = context.board
+    color = board.turn
+    if not board.has_kingside_castling_rights(color):
+        return
+    origin = chess.G1 if color else chess.G8
+    land = chess.F3 if color else chess.F6
+    if board.piece_at(origin) != chess.Piece(chess.KNIGHT, color):
+        return
+    move = chess.Move(origin, land)
+    own_pawns = board.pieces_mask(chess.PAWN, color)
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    attacks = chess.BB_KNIGHT_ATTACKS[land] & CENTER & enemy_pawns
+    # Keep this preference for a fixed center, where the target pawn cannot simply advance.
+    step = 8 if color else -8
+    locked = attacks & (own_pawns << step if color else own_pawns >> -step)
+    if not locked or not board.is_legal(move) or board.is_capture(move):
+        return
+    child = context.child(move)
+    own_queens = board.pieces_mask(chess.QUEEN, color)
+    square = chess.BB_SQUARES[land]
+    lines = []
+    for take in child.generate_legal_captures(to_mask=square):
+        if child.piece_type_at(take.from_square) != chess.KNIGHT:
+            return
+        reply = next(play(child, take).generate_legal_captures(from_mask=own_queens, to_mask=square), None)
+        if reply is None:
+            return
+        lines.append((move, take, reply))
+    yield Explanation(
+        move, "kingside_knight_develops_against_opposing_center_pawn",
+        ("Developing the knight clears the way to castle and attacks a locked central pawn.",),
+        bindings=(("knight", land), ("opposing_pawn", chess.lsb(locked))),
+        lines=tuple(lines) or ((move,),),
+    )
+
+
+def knight_takes_outpost_to_avoid_pawn_fork(context):
+    board = context.board
+    color = board.turn
+    own_pawns = board.pieces_mask(chess.PAWN, color)
+    enemy_pawns = board.pieces(chess.PAWN, not color)
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    if knights.bit_count() < 2:
+        return
+    step = -8 if color else 8
+    for move in board.generate_legal_moves(from_mask=knights, to_mask=CENTER):
+        if board.is_capture(move) or not board.attackers_mask(color, move.to_square) & own_pawns:
+            continue
+        dest = chess.BB_SQUARES[move.to_square]
+        child = context.child(move)
+        if any(child.generate_legal_captures(to_mask=dest)):
+            continue
+        for pawn in enemy_pawns:
+            advance = chess.Move(pawn, pawn + step)
+            targets = chess.BB_PAWN_ATTACKS[not color][advance.to_square] & knights
+            if (targets.bit_count() >= 2 and targets & chess.BB_SQUARES[move.from_square]
+                    and not targets & dest and child.is_legal(advance) and not child.is_capture(advance)):
+                yield Explanation(
+                    move, "knight_takes_outpost_to_avoid_pawn_fork",
+                    ("The knight takes a pawn-backed central square and steps out of a potential pawn fork.",),
+                    bindings=(("knight", move.to_square), ("fork_square", advance.to_square)),
+                    lines=((move, advance),),
+                )
+
+
+def knight_exchanges_knight_on_pawn_supported_outpost(context):
+    board = context.board
+    color = board.turn
+    own_knights = board.pieces_mask(chess.KNIGHT, color)
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    home_rank = chess.BB_RANK_2 if color else chess.BB_RANK_7
+    for move in board.generate_legal_captures(from_mask=own_knights & home_rank, to_mask=enemy_knights & CENTER):
+        if not board.attackers_mask(color, move.from_square) & bishops:
+            continue
+        child = context.child(move)
+        captures = tuple(child.generate_legal_captures(from_mask=enemy_pawns, to_mask=chess.BB_SQUARES[move.to_square]))
+        if len(captures) >= 2:
+            yield Explanation(
+                move, "knight_exchanges_knight_on_pawn_supported_outpost",
+                ("A knight that blocks the bishop's diagonal can trade off the opposing knight supported by two pawns.",),
+                bindings=(("outpost", move.to_square),),
+                lines=tuple((move, reply) for reply in captures),
+            )
+
+
 def pawn_challenges_piece_in_own_center(context):
     board = context.board
     color = board.turn
