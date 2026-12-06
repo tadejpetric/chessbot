@@ -89,6 +89,26 @@ def rook_checks_forcing_king_back(context):
 
 
 # Tested-by: test_reasoning.MechanicsTests.test_quiet_mate_threat_is_verified_against_all_defenses
+def rook_checks_uncastled_king_on_open_file(context):
+    board = context.board
+    color = board.turn
+    opponent = not color
+    king = board.king(opponent)
+    if king is None or not board.has_castling_rights(opponent):
+        return
+    file = chess.BB_FILES[chess.square_file(king)]
+    if board.pawns & file or not file & (chess.BB_FILE_D | chess.BB_FILE_E):
+        return
+    for move in board.generate_legal_moves(from_mask=board.pieces_mask(chess.ROOK, color), to_mask=file):
+        if move in context.checking_moves and not board.is_capture(move):
+            yield Explanation(
+                move, "rook_checks_uncastled_king_on_open_file",
+                ("The rook takes the open central file with check before the king can castle.",),
+                bindings=(("king", king), ("rook", move.to_square)),
+                lines=((move,),),
+            )
+
+
 def quiet_mate_threats(context):
     board = context.board
     if board.is_check():

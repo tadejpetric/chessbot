@@ -143,6 +143,27 @@ def knight_backed_edge_capture_opens_rook_file(context):
                     bindings=(("pawn", move.to_square), ("knight", chess.lsb(support)), ("rook", rook)),
                     lines=((move,),),
                 )
+                if board.is_check():
+                    continue
+                passed = play(board, chess.Move.null())
+                reverse = chess.Move(move.to_square, move.from_square)
+                if not passed.is_legal(reverse):
+                    continue
+                after = play(passed, reverse)
+                square = chess.BB_SQUARES[move.from_square]
+                recaptures = tuple(after.generate_legal_captures(to_mask=square))
+                if recaptures != (chess.Move(rook, move.from_square),):
+                    continue
+                taken = play(after, recaptures[0])
+                if any(taken.generate_legal_captures(from_mask=taken.pieces_mask(chess.BISHOP, not color),
+                                                     to_mask=square)):
+                    yield Explanation(
+                        move, "edge_pawn_captures_to_prevent_exchange_loss",
+                        ("Taking the flank pawn prevents it from taking first under bishop cover.",
+                         "The rook would be the only recapturer and could be taken by the bishop."),
+                        bindings=(("rook", rook), ("edge_pawn", move.from_square)),
+                        lines=((move,),),
+                    )
 
 
 def pawn_leaves_knight_attack_under_knight_cover(context):

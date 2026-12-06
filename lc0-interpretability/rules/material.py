@@ -253,6 +253,156 @@ def unrecapturable_piece_capture(context):
                         )
 
 
+def minor_exchange_center_with_queen_recapture(context):
+    board = context.board
+    color = board.turn
+    center = chess.BB_D4 | chess.BB_E4 | chess.BB_D5 | chess.BB_E5
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    own_queens = board.pieces_mask(chess.QUEEN, color)
+    for move in board.generate_legal_captures(from_mask=bishops, to_mask=enemy_knights & center):
+        land = move.to_square
+        square = chess.BB_SQUARES[land]
+        child = context.child(move)
+        for take in child.generate_legal_captures(from_mask=enemy_pawns, to_mask=square):
+            for reply in play(child, take).generate_legal_captures(from_mask=own_queens, to_mask=square):
+                yield Explanation(
+                    move, "bishop_takes_central_knight_with_queen_recapture",
+                    ("The bishop exchanges the central knight, leaving the queen available to retake the pawn.",),
+                    bindings=(("center", land), ("queen", reply.from_square)),
+                    lines=((move, take, reply),),
+                )
+    own_pawns = board.pieces_mask(chess.PAWN, color)
+    enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
+    enemy_queens = board.pieces_mask(chess.QUEEN, not color)
+    for move in board.generate_legal_captures(from_mask=own_pawns & center, to_mask=enemy_bishops & center):
+        land = move.to_square
+        file = chess.BB_FILES[chess.square_file(land)]
+        child = context.child(move)
+        for take in child.generate_legal_captures(from_mask=enemy_queens & file, to_mask=chess.BB_SQUARES[land]):
+            yield Explanation(
+                move, "pawn_takes_central_bishop_before_queen_recapture",
+                ("The pawn takes the central bishop even if the opposing queen retakes the pawn.",),
+                bindings=(("center", land), ("opposing_queen", take.from_square)),
+                lines=((move, take),),
+            )
+
+
+def bishop_takes_wing_pawn_with_knight_recapture(context):
+    board = context.board
+    color = board.turn
+    if not board.has_kingside_castling_rights(color):
+        return
+    home = chess.F1 if color else chess.F8
+    if board.piece_at(home) != chess.Piece(chess.BISHOP, color):
+        return
+    wings = chess.BB_FILE_A | chess.BB_FILE_B | chess.BB_FILE_G | chess.BB_FILE_H
+    pawns = board.pieces_mask(chess.PAWN, not color)
+    bishops = board.pieces_mask(chess.BISHOP, not color)
+    knights = board.pieces_mask(chess.KNIGHT, color)
+    for move in board.generate_legal_captures(from_mask=chess.BB_SQUARES[home], to_mask=pawns & wings):
+        square = chess.BB_SQUARES[move.to_square]
+        child = context.child(move)
+        for take in child.generate_legal_captures(from_mask=bishops, to_mask=square):
+            for reply in play(child, take).generate_legal_captures(from_mask=knights, to_mask=square):
+                yield Explanation(
+                    move, "bishop_takes_wing_pawn_with_knight_recapture",
+                    ("The bishop develops by taking a wing pawn, and the knight can retake if the bishops exchange.",),
+                    bindings=(("pawn", move.to_square), ("knight", reply.from_square)),
+                    lines=((move, take, reply),),
+                )
+
+
+def rook_pins_bishop_to_king(board, color):
+    king = board.king(color)
+    if king is None:
+        return
+    file = chess.BB_FILES[chess.square_file(king)]
+    rooks = board.pieces_mask(chess.ROOK, not color)
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    for rook in chess.scan_forward(rooks & file):
+        screen = chess.between(rook, king) & board.occupied
+        if screen and screen.bit_count() == 1 and screen & bishops:
+            yield rook, chess.lsb(screen)
+
+
+def exchanges_around_rook_pinned_bishop(context):
+    board = context.board
+    color = board.turn
+    own_pawns = board.pieces_mask(chess.PAWN, color)
+    own_bishops = board.pieces_mask(chess.BISHOP, color)
+    enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
+    queens = board.pieces_mask(chess.QUEEN, color)
+    for rook, pinned in rook_pins_bishop_to_king(board, color):
+        for move in board.generate_legal_captures(from_mask=own_pawns, to_mask=enemy_bishops):
+            for other in board.generate_legal_captures(from_mask=queens, to_mask=chess.BB_SQUARES[move.to_square]):
+                if (board.attackers_mask(color, pinned) & chess.BB_SQUARES[other.from_square]
+                        and not context.child(other).attackers_mask(color, pinned) & chess.BB_SQUARES[other.to_square]
+                        and not any(context.child(move).generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square]))):
+                    yield Explanation(
+                        move, "pawn_recaptures_keeping_queen_cover_of_pinned_bishop",
+                        ("The pawn recaptures and keeps the queen guarding the bishop pinned by the rook.",),
+                        bindings=(("pinned_bishop", pinned), ("opposing_rook", rook)),
+                        lines=((move,), (other,)),
+                    )
+
+    enemy_queens = board.pieces_mask(chess.QUEEN, not color)
+    enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
+    for rook, pinned in rook_pins_bishop_to_king(board, not color):
+        guards = board.attackers_mask(not color, pinned) & enemy_queens
+        for move in board.generate_legal_captures(from_mask=own_bishops, to_mask=enemy_knights):
+            child = context.child(move)
+            for take in child.generate_legal_captures(from_mask=guards, to_mask=chess.BB_SQUARES[move.to_square]):
+                replied = play(child, take)
+                if not replied.attackers_mask(not color, pinned) & chess.BB_SQUARES[take.to_square]:
+                    yield Explanation(
+                        move, "bishop_takes_knight_to_deflect_guard_of_pinned_bishop",
+                        ("Taking the knight offers a queen recapture that would pull it away from the pinned bishop.",),
+                        bindings=(("pinned_bishop", pinned), ("rook", rook)),
+                        lines=((move, take),),
+                    )
+        for move in board.generate_legal_moves(from_mask=own_bishops):
+            if board.is_capture(move) or board.attacks_mask(move.from_square) & chess.BB_SQUARES[pinned]:
+                continue
+            child = context.child(move)
+            if not child.attacks_mask(move.to_square) & chess.BB_SQUARES[pinned]:
+                continue
+            if any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+                continue
+            blocks = chess.between(move.to_square, pinned)
+            if any(chess.BB_PAWN_ATTACKS[not color][block.to_square] & chess.BB_SQUARES[move.to_square]
+                   for block in child.generate_legal_moves(from_mask=child.pieces_mask(chess.PAWN, not color),
+                                                           to_mask=blocks)):
+                continue
+            yield Explanation(
+                move, "bishop_adds_attack_to_rook_pinned_bishop",
+                ("The bishop adds a second attack to the opposing bishop that the rook pins to its king.",),
+                bindings=(("pinned_bishop", pinned), ("rook", rook)),
+                lines=((move,),),
+            )
+
+
+def rook_captures_bishop_under_bishop_cover(context):
+    board = context.board
+    color = board.turn
+    advanced_rank = chess.BB_RANK_7 if color else chess.BB_RANK_2
+    rooks = board.pieces_mask(chess.ROOK, color)
+    bishops = board.pieces_mask(chess.BISHOP, color)
+    targets = board.pieces_mask(chess.BISHOP, not color) & advanced_rank
+    for move in board.generate_legal_captures(from_mask=rooks, to_mask=targets):
+        square = chess.BB_SQUARES[move.to_square]
+        child = context.child(move)
+        support = child.attackers_mask(color, move.to_square) & bishops
+        if support and not any(child.generate_legal_captures(to_mask=square)):
+            yield Explanation(
+                move, "rook_captures_bishop_under_bishop_cover",
+                ("The rook takes on the opposing second rank while the bishop remains in support.",),
+                bindings=(("supporting_bishop", chess.lsb(support)),),
+                lines=((move,),),
+            )
+
+
 def queen_trades_with_bishop_recapture(context):
     board = context.board
     own_queens = board.pieces_mask(chess.QUEEN, board.turn)
@@ -728,6 +878,34 @@ def queen_develops_against_pawn_and_corner_rook(context):
                     bindings=(("queen", move.to_square), ("target_pawn", pawn)),
                     lines=((move,),),
                 )
+
+
+def queen_attacks_center_and_king_shelter_pawns(context):
+    board = context.board
+    color = board.turn
+    king = board.king(not color)
+    if king is None or not board.pieces_mask(chess.ROOK, not color) & chess.BB_CORNERS:
+        return
+    enemy_pawns = board.pieces_mask(chess.PAWN, not color)
+    shelter = chess.BB_KING_ATTACKS[king] & enemy_pawns & chess.BB_FILES[chess.square_file(king)]
+    center = (chess.BB_D4 | chess.BB_E4 | chess.BB_D5 | chess.BB_E5) & enemy_pawns
+    own_home = chess.BB_RANK_1 if color else chess.BB_RANK_8
+    enemy_home = chess.BB_RANK_8 if color else chess.BB_RANK_1
+    if not shelter or not center or not board.pieces_mask(chess.QUEEN, not color) & enemy_home:
+        return
+    for move in board.generate_legal_moves(from_mask=board.pieces_mask(chess.QUEEN, color) & own_home):
+        if board.is_capture(move):
+            continue
+        child = context.child(move)
+        attacks = child.attacks_mask(move.to_square)
+        if (attacks & shelter and attacks & center
+                and not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square]))):
+            yield Explanation(
+                move, "queen_attacks_center_and_king_shelter_pawns",
+                ("The queen attacks both a central pawn and the pawn in front of the opposing king.",),
+                bindings=(("central_pawn", chess.lsb(attacks & center)), ("shelter_pawn", chess.lsb(shelter))),
+                lines=((move,),),
+            )
 
 
 def knight_screens_queen_attack_under_pawn_cover(context):

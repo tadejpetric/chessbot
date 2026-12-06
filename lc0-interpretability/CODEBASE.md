@@ -667,6 +667,18 @@ In the game, `...cxd4` trades the flank pawn before involving the c6 knight. Whi
 
 The fifteen disagreements entered the queue fit. All eighteen opening positions were replayed against LC0 and recorded by the dataloader on 2026-12-06.
 
+### Carlsen–Nilssen exchanges and the e-file pin
+
+`Nc2` attacks the d4 knight, with `...Nxc2+ Qxc2` available, and `Be3` is close in LC0's ranking. After the played `cxb5`, `...Nxd5` trades the advanced knight and clears the f8 bishop's diagonal. Moving the d5 knight away reversed the preference for the exchange, and restoring its first-block token recovered the lead over the flank capture. The f8 bishop develops to e7 to prepare castling.
+
+`bxa6` escapes the bishop on d7 and opens the f1 bishop's diagonal, so `...Rxa6 Bxa6` would lose the exchange. Returning the d7 bishop to c8 switched LC0 to `Be3`. After the played `Be3`, `...axb5` prevents White from taking first. `Bxd4 exd4 Qxd4` exchanges the knight before placing the queen on d4. At two White roots, `Bxb5` can develop with `...Bxb5 Nxb5` in reserve. Short castling moves Black's king away from the b5 knight's checking entries.
+
+`Be2` prepares short castling while an opposing rook can claim the e-file. After `...Bf6`, `Qd2` leaves the bishop attack and retains a recapture on c3. Moving White's king away from e1 put `Qd3` ahead in the probe. `...Re8+` checks along the open file, and `...Bxc3` offers a queen recapture that would remove cover from the pinned e2 bishop. `bxc3` keeps the queen on d2. In the played line `Qxc3 Bb5`, the bishop adds a second attack on e2. Moving the e8 rook away reversed the order of `...Bb5` and `...Qe7`, and restoring the original first-block rook token recovered the lead.
+
+After White castles, `...Rxe2` takes the bishop under support from b5. When Black's rook later checks on e1, `Qxe1` keeps the a1 rook defending a2. In the last recorded position, `...Qg5` attacks d5 and g2. `...Qf6` is close in LC0's ranking.
+
+Nineteen disagreements and ply 23 entered this fit. Ply 23 preserves `...axb5` after the bishop development rule gives `...Be7` weight at the earlier root. The bishop development rule also gives way when an immediate central pawn advance invites an exchange, preserving `d4` at ply 4. The dataloader recorded all 26 remaining positions on 2026-12-06, completing all 44 Carlsen–Nilssen positions. The game record gives Black the win after the played `22...Bc4`.
+
 ## Evaluate games
 
 Run these commands from this directory after installing the [project dependencies](README.md#reproduce). The tests and existing studies use the adjacent workspace dataset. The neural collector also uses the local T1 weights and generated protobuf binding. The predictor and cached-data fit/evaluation can run without loading the network.
@@ -768,7 +780,14 @@ python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positi
   --locator master-00005:6 --locator master-00005:7 --locator master-00005:8 \
   --locator master-00005:9 --locator master-00005:10 --locator master-00005:11 \
   --locator master-00005:12 --locator master-00005:13 --locator master-00005:14 \
-  --locator master-00005:15 --locator master-00005:16 --locator master-00005:17
+  --locator master-00005:15 --locator master-00005:16 --locator master-00005:17 \
+  --locator master-00005:18 --locator master-00005:19 --locator master-00005:21 \
+  --locator master-00005:22 --locator master-00005:23 --locator master-00005:24 \
+  --locator master-00005:25 --locator master-00005:26 --locator master-00005:27 \
+  --locator master-00005:28 --locator master-00005:29 --locator master-00005:30 \
+  --locator master-00005:32 --locator master-00005:33 --locator master-00005:35 \
+  --locator master-00005:36 --locator master-00005:37 --locator master-00005:39 \
+  --locator master-00005:42 --locator master-00005:43
 python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400 --prioritize-moves
 ```
 

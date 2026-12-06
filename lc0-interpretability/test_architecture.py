@@ -21,6 +21,21 @@ from suite_cases import CASES, load_boards
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_pawn_recapture_keeps_queen_guarding_pinned_bishop(self):
+        board = chess.Board("r2qr1k1/3b1ppp/3p4/3P4/8/2b5/PP1QBPPP/R3K2R w KQ - 0 19")
+        model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
+        analysis = analyze(board)
+        prediction = model.predict((move.uci() for move in board.legal_moves), Features.from_analysis(analysis))
+        self.assertEqual(prediction.best_move, "b2c3")
+        self.assertTrue(board.is_pinned(chess.WHITE, chess.E2))
+        with_pawn = board.copy(stack=False)
+        with_pawn.push_san("bxc3")
+        self.assertIn(chess.D2, with_pawn.attackers(chess.WHITE, chess.E2))
+        board.push_san("Qxc3")
+        self.assertNotIn(chess.C3, board.attackers(chess.WHITE, chess.E2))
+        board.push_san("Bb5")
+        self.assertEqual(set(board.attackers(chess.BLACK, chess.E2)), {chess.B5, chess.E8})
+
     def test_sicilian_knight_recaptures_with_queen_cover(self):
         board = chess.Board("r1bqkbnr/pp1ppppp/2n5/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4")
         model = load_readout(Path(__file__).with_name("results") / "queue-readout.json")
