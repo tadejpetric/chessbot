@@ -97,3 +97,16 @@ def queen_targets_pawn_in_front_of_corner_rook(board, queen, queen_color):
     for pawn in chess.scan_forward(board.attacks_mask(queen) & pawns & chess.BB_FILES[chess.square_file(queen)]):
         if corner_rooks & chess.BB_KING_ATTACKS[pawn]:
             yield pawn
+
+
+def passed_pawns(board, color):
+    """Pawns with no enemy pawn ahead on their file or either neighboring file."""
+    enemy = board.pieces(chess.PAWN, not color)
+    result = []
+    for pawn in board.pieces(chess.PAWN, color):
+        rank = chess.square_rank(pawn)
+        if not any(abs(chess.square_file(other) - chess.square_file(pawn)) <= 1
+                   and (chess.square_rank(other) > rank if color else chess.square_rank(other) < rank)
+                   for other in enemy):
+            result.append(pawn)
+    return tuple(result)

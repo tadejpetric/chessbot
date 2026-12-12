@@ -25,3 +25,17 @@ class SorensenTests(QueueCase):
             (None, "f2f3", "pawn_defends_loose_knight_from_queen",
              {chess.D5: None, chess.D8: "q"}),
         ])
+
+    def test_defend_bishop_under_rook_attack(self):
+        self.assertFeature(replay("master-00008:40"), "a4a5", "pawn_defends_loose_bishop_from_rook",
+                           {chess.B6: None, chess.C7: "B"})
+
+    def test_passers_and_rook_choice(self):
+        board = replay("master-00008:50")
+        feature = "rook_steps_onto_loose_passer_file"
+        analysis = self.assertFeature(board, "a1b1", feature, {chess.B4: None, chess.D4: "p"})
+        self.assertNotIn(board.parse_uci("c1b1"), [m.move for m in analysis.matches if m.rule == feature])
+
+    def test_blockade_requires_passer(self):
+        self.assertFeature(replay("master-00008:55"), "b7c6", "bishop_blocks_opposing_passer",
+                           {chess.D7: "p"})
