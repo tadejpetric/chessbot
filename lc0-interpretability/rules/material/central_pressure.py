@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import play
+from ..geometry import exchange_on, play
 from ..queries import CENTER, moves_by
 from ..registry import rule
 
@@ -77,6 +77,35 @@ def knight_capture_with_rook_recapture(context, moves):
                 continue
             after = play(child, reply)
             for take in after.generate_legal_captures(from_mask=after.rooks, to_mask=chess.BB_SQUARES[move.to_square]):
+                if any(play(after, take).generate_legal_captures(to_mask=chess.BB_SQUARES[take.to_square])):
+                    continue
                 yield Explanation(move, "knight_takes_center_pawn_with_rook_recapture",
-                                  ("A knight takes a central pawn with a rook ready to recapture an opposing knight.",),
+                                  ("A knight takes a central pawn. Its rook can recapture an opposing knight"
+                                   " without being taken in turn.",),
                                   lines=((move, reply, take),))
+
+
+@rule(moves=moves_by(chess.KNIGHT, target=chess.PAWN, to_mask=CENTER))
+def contested_center_exchange(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        end = move.to_square
+        child = context.child(move)
+        if not any(child.piece_type_at(reply.from_square) == chess.KNIGHT
+                   for reply in context.captures_on_landing(move)):
+            continue
+        # The extra calculation matters when a long-range piece backs the knight.
+        if not child.attackers_mask(us, end) & (board.rooks | board.bishops | board.queens):
+            continue
+        cost, line = exchange_on(child, end)
+        if cost > 1:
+            yield Explanation(move, "knight_capture_loses_material_in_center_exchange",
+                              ("After the knight takes the pawn, continuing the exchanges on that square"
+                               " favors the opponent. Either side can stop taking.",),
+                              bindings=(("center", end),), lines=((move, *line),))
+        elif cost == 0:
+            yield Explanation(move, "knight_capture_keeps_pawn_gain_through_center_exchange",
+                              ("The opponent can recapture, but exchanges on that square alone"
+                               " cannot recover the pawn's value.",),
+                              bindings=(("center", end),), lines=((move, *line),))

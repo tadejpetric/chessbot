@@ -144,6 +144,16 @@ def quiet_mate_threats(context):
                     lines=((move,),),
                 )
                 enemy = not board.turn
+                if (board.attackers_mask(enemy, bishop) & board.queens
+                        and child.attacks_mask(move.to_square) & chess.BB_SQUARES[bishop]
+                        and child.attacks_mask(bishop) & chess.BB_SQUARES[move.to_square]):
+                    yield Explanation(
+                        move, "queen_protects_attacked_bishop_while_forming_mate_battery",
+                        ("The queen and the attacked bishop now protect each other"
+                         " and threaten mate together.",),
+                        bindings=(("bishop", bishop), ("mate_destination", threat.to_square)),
+                        lines=((move,),),
+                    )
                 attacks = board.attackers_mask(enemy, move.from_square) & board.pieces_mask(chess.QUEEN, enemy)
                 for opposing_queen in chess.scan_forward(attacks):
                     if not board.attackers_mask(enemy, opposing_queen) & board.pieces_mask(chess.ROOK, enemy):

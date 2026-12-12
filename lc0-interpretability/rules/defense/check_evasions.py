@@ -3,18 +3,9 @@
 import chess
 
 from ..core import Explanation, Strength
-from ..geometry import mating_checks, play
+from ..geometry import material_gain, mating_checks, play
 from ..queries import CENTER, in_check
 from ..registry import rule
-
-
-PIECE_VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}
-
-
-def material_gain(board, move):
-    captured = chess.PAWN if board.is_en_passant(move) else board.piece_type_at(move.to_square)
-    promotion_gain = PIECE_VALUES[move.promotion] - PIECE_VALUES[chess.PAWN] if move.promotion else 0
-    return PIECE_VALUES.get(captured, 0) + promotion_gain
 
 
 def evasion_material_loss(context, move):

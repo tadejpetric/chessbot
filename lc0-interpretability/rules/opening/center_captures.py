@@ -117,7 +117,17 @@ def minor_piece_recaptures_in_center(context):
             continue
         child = context.child(move)
         for take in child.generate_legal_captures(from_mask=child.pieces_mask(chess.KNIGHT, not color), to_mask=target):
-            for reply in play(child, take).generate_legal_captures(from_mask=bishops, to_mask=target):
+            after = play(child, take)
+            for reply in after.generate_legal_captures(from_mask=bishops, to_mask=target):
+                lost = next(play(after, reply).generate_legal_captures(to_mask=target), None)
+                if lost:
+                    yield Explanation(
+                        move, "another_defender_can_take_recapturing_bishop",
+                        ("After the knight exchange, a further defender could take the recapturing bishop.",),
+                        bindings=(("center", move.to_square), ("defender", lost.from_square)),
+                        lines=((move, take, reply, lost),),
+                    )
+                    continue
                 yield Explanation(
                     move, "knight_takes_center_pawn_to_keep_bishop",
                     ("The knight can take first so a bishop remains after the opposing knight exchanges.",),
