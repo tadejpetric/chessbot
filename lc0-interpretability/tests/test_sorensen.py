@@ -39,3 +39,18 @@ class SorensenTests(QueueCase):
     def test_blockade_requires_passer(self):
         self.assertFeature(replay("master-00008:55"), "b7c6", "bishop_blocks_opposing_passer",
                            {chess.D7: "p"})
+
+    def test_front_rook_can_offer_trade(self):
+        board = replay("master-00008:60")
+        self.assertFeature(board, "c3c2", "front_rook_challenges_invading_rook",
+                           {chess.C1: None, chess.B1: "R"})
+
+    def test_knight_reinforces_passer_with_two_recapture_options(self):
+        feature = "knight_covers_pawn_with_recapture"
+        for ply, recapture, control in [(72, "c3d3", {chess.C3: None, chess.C2: "R"}),
+                                         (78, "d2d3", {chess.D2: None, chess.E1: "K"})]:
+            with self.subTest(ply=ply):
+                board = replay(f"master-00008:{ply}")
+                analysis = self.assertFeature(board, "b2d3", feature, control)
+                lines = [line for match in analysis.matches if match.rule == feature for line in match.lines]
+                self.assertIn(tuple(map(chess.Move.from_uci, ["b2d3", "b5d3", recapture])), lines)
