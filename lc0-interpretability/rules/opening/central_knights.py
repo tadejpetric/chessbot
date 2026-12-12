@@ -22,6 +22,9 @@ def developing_knight_contests_center(context, moves):
                 yield Explanation(move, "developing_knight_saves_center_pawn",
                                   ("Development gives a hanging central pawn its first defender against a knight.",),
                                   bindings=(("pawn", pawn), ("defender", move.to_square)))
+        behind = move.to_square - (8 if us else -8)
+        if 0 <= behind < 64 and chess.BB_SQUARES[behind] & board.pieces_mask(chess.PAWN, us):
+            continue  # Preserve the pawn's option of challenging the center itself.
         for knight in chess.scan_forward(attacked & board.pieces_mask(chess.KNIGHT, not us)):
             child = context.child(move)
             take = chess.Move(knight, move.to_square)
@@ -30,7 +33,7 @@ def developing_knight_contests_center(context, moves):
                 for back in reply.generate_legal_captures(from_mask=reply.pawns,
                                                           to_mask=chess.BB_SQUARES[move.to_square]):
                     yield Explanation(move, "developing_knight_challenges_outpost",
-                                      ("The new knight challenges a central knight and can be replaced by a pawn.",),
+                                      ("The knight challenges a central knight without blocking its own pawn and can be replaced by a pawn.",),
                                       lines=((move, take, back),))
 
 

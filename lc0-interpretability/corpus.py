@@ -246,22 +246,34 @@ def training_snapshot(db, version):
 
 def prioritize_moves(model, training_examples):
     """Keep good alternatives and correct clear ranking errors in the policy readout."""
-    for _ in range(160):
+    comparisons = []
+    for target, features, _, _, _ in training_examples:
+        peak = max(target.policy.values())
+        good, others = [], []
+        for move, prior in target.policy.items():
+            group = good if peak - prior <= 0.03 else others
+            terms = features.moves.get(move, {})
+            if terms not in group:
+                group.append(terms)
+        if others:
+            comparisons.append((good, others, features.moves.get(target.best_move)))
+
+    for iteration in range(640):
         changed = False
-        for target, features, _, _, _ in training_examples:
-            peak = max(target.policy.values())
-            good = [move for move, prior in target.policy.items() if peak - prior <= 0.03]
-            others = [move for move, prior in target.policy.items() if peak - prior > 0.03]
-            if not others:
-                continue
-            scores = {move: model.policy_score(features.moves.get(move, {})) for move in target.policy}
-            winner = max(good, key=scores.__getitem__)
-            rival = max(others, key=scores.__getitem__)
-            shortfall = 0.15 - (scores[winner] - scores[rival])
+        for good, others, preferred in comparisons:
+            winner = max(good, key=model.policy_score)
+            rival = max(others, key=model.policy_score)
+            # If promoting a close alternative repeatedly conflicts with
+            # another position, try the teacher's top choice for a few passes.
+            # Then resume accepting any move within the original tolerance.
+            if (80 <= iteration < 96 and preferred
+                    and model.policy_score(winner) <= model.policy_score(rival)):
+                winner = preferred
+            shortfall = 0.15 - (model.policy_score(winner) - model.policy_score(rival))
             if shortfall <= 1e-6:
                 continue
-            terms = features.moves.get(winner, {}).copy()
-            for name, activation in features.moves.get(rival, {}).items():
+            terms = winner.copy()
+            for name, activation in rival.items():
                 terms[name] = terms.get(name, 0.) - activation
             squared = sum(activation ** 2 for activation in terms.values())
             if not squared:

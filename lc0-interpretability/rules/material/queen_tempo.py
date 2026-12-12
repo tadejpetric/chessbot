@@ -3,6 +3,7 @@
 import chess
 
 from ..core import Explanation
+from ..geometry import play
 from ..queries import moves_by
 from ..registry import rule
 
@@ -59,3 +60,22 @@ def queen_keeps_shelter(context, moves):
             yield Explanation(move, "queen_takes_bishop_preserving_shelter",
                               ("The queen takes the bishop without moving a pawn next to the king.",),
                               bindings=(("shelter", chess.lsb(defenders)),))
+
+
+@rule(moves=moves_by(chess.QUEEN, capture=False))
+def queen_offers_trade_with_rook_invasion(context, moves):
+    board = context.board
+    us = board.turn
+    seventh = chess.BB_RANK_7 if us else chess.BB_RANK_2
+    for move in moves:
+        if not chess.BB_SQUARES[move.to_square] & seventh:
+            continue
+        child = context.child(move)
+        for reply in context.captures_on_landing(move):
+            if child.piece_type_at(reply.from_square) != chess.QUEEN:
+                continue
+            after = play(child, reply)
+            for back in after.generate_legal_captures(from_mask=after.rooks & chess.BB_BACKRANKS, to_mask=chess.BB_SQUARES[move.to_square]):
+                yield Explanation(move, "queen_offers_trade_with_seventh_rank_rook",
+                                  ("A queen trade allows a rook to recapture on the seventh.",),
+                                  lines=((move, reply, back),))

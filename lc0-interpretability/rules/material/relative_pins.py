@@ -37,6 +37,8 @@ def knight_exploits_relative_pin(context, moves):
     us = context.board.turn
     for bishop, knight, queen in context.query(bishop_pins, not us):
         for move in moves:
+            if context.board.attackers_mask(not us, move.to_square) & context.board.pawns:
+                continue
             back = chess.Move(knight, move.to_square)
             if back not in context.captures_on_landing(move):
                 continue

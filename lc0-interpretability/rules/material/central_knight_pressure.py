@@ -69,3 +69,32 @@ def pawn_secures_or_chases_knight(context, moves):
                 yield Explanation(move, "supported_pawn_joins_queen_against_knight",
                                   ("A pawn-supported advance adds to the queen's attack on a central knight.",),
                                   bindings=(("knight", knight),))
+
+
+@rule(moves=moves_by(chess.KNIGHT, from_mask=chess.BB_FILE_A | chess.BB_FILE_H, capture=False))
+def knight_from_rim_invites_exchange(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        end = move.to_square
+        if not board.attackers_mask(us, end) & board.pawns & CENTER:
+            continue
+        child = context.child(move)
+        for reply in context.captures_on_landing(move):
+            if child.piece_type_at(reply.from_square) == chess.BISHOP:
+                yield Explanation(move, "rim_knight_offers_bishop_trade_under_center_pawn",
+                                  ("A rim knight invites a bishop exchange on a square guarded by a central pawn.",),
+                                  lines=((move, reply),))
+
+
+@rule(moves=moves_by(chess.BISHOP, target=chess.KNIGHT))
+def bishop_takes_advanced_knight(context, moves):
+    board = context.board
+    us = board.turn
+    fourth = chess.BB_RANK_4 if us else chess.BB_RANK_5
+    for move in moves:
+        if (chess.BB_SQUARES[move.to_square] & fourth
+                and board.attackers_mask(not us, move.to_square) & board.pawns & CENTER):
+            yield Explanation(move, "bishop_takes_pawn_supported_advanced_knight",
+                              ("The bishop removes an advanced knight anchored by a central pawn.",),
+                              lines=((move,),))
