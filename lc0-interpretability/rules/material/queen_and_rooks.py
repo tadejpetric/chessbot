@@ -3,6 +3,7 @@
 import chess
 
 from ..core import Explanation
+from ..geometry import play
 from ..queries import in_check, moves_by
 from ..registry import rule
 
@@ -176,3 +177,106 @@ def bishop_blocks_rook_pressure(context, moves):
                     yield Explanation(move, "bishop_screens_pawn_against_rook",
                                       ("A queen-supported bishop steps between an enemy rook and a friendly pawn.",),
                                       bindings=(("rook", rook), ("pawn", pawn)))
+
+
+@rule(moves=moves_by(chess.ROOK, target=chess.PAWN))
+def rook_pawn_raids(context, moves):
+    board = context.board
+    us = board.turn
+    seventh = chess.BB_RANK_7 if us else chess.BB_RANK_2
+    for move in moves:
+        end = move.to_square
+        if context.captures_on_landing(move):
+            continue
+        child = context.child(move)
+        targets = child.attacks_mask(end)
+        pawns = targets & board.pieces_mask(chess.PAWN, not us) & seventh
+        if chess.BB_SQUARES[end] & seventh and pawns.bit_count() >= 2:
+            yield Explanation(move, "rook_wins_pawn_attacking_two_more_on_seventh",
+                              ("The rook wins a pawn on the seventh rank between two more enemy pawns.",),
+                              bindings=(("left", chess.lsb(pawns)), ("right", chess.msb(pawns))), lines=((move,),))
+        file = chess.BB_FILES[chess.square_file(end)]
+        for pawn in chess.scan_forward(targets & board.pieces_mask(chess.PAWN, us) & file):
+            if board.attackers_mask(not us, pawn) & board.queens and not board.attackers_mask(us, pawn) & board.rooks:
+                yield Explanation(move, "rook_wins_pawn_covering_own_pawn_against_queen",
+                                  ("A rook capture wins a pawn and adds a defender to a pawn targeted by the queen.",),
+                                  bindings=(("pawn", pawn),), lines=((move,),))
+
+
+@rule(moves=moves_by(chess.QUEEN, capture=False))
+def queen_attack_on_back_rank_rook_and_pawns(context, moves):
+    board = context.board
+    us = board.turn
+    rooks = board.pieces_mask(chess.ROOK, not us) & chess.BB_BACKRANKS
+    if not rooks:
+        return
+    for move in moves:
+        end = move.to_square
+        targets = context.child(move).attacks_mask(end)
+        pawns = targets & board.pieces_mask(chess.PAWN, not us)
+        if (targets & rooks and pawns.bit_count() >= 3 and not context.captures_on_landing(move)
+                and targets & board.pieces_mask(chess.PAWN, us) & chess.BB_KING_ATTACKS[board.king(us)]):
+            yield Explanation(move, "queen_attacks_back_rank_rook_and_three_pawns_covering_shelter",
+                              ("The queen attacks a back-rank rook and three pawns, also covering its king's shelter.",),
+                              bindings=(("rook", chess.lsb(targets & rooks)),), lines=((move,),))
+
+
+@rule(moves=moves_by(chess.ROOK, from_mask=chess.BB_BACKRANKS, to_mask=chess.BB_BACKRANKS, capture=False))
+def rook_escapes_queen_pressing_seventh(context, moves):
+    board = context.board
+    us = board.turn
+    seventh = chess.BB_RANK_7 if us else chess.BB_RANK_2
+    active = board.pieces_mask(chess.ROOK, us) & seventh
+    if not active:
+        return
+    for move in moves:
+        if not board.attackers_mask(not us, move.from_square) & board.queens or context.captures_on_landing(move):
+            continue
+        targets = context.child(move).attacks_mask(move.to_square)
+        for pawn in chess.scan_forward(targets & seventh & board.pieces_mask(chess.PAWN, not us)):
+            if board.attackers_mask(us, pawn) & active:
+                yield Explanation(move, "rook_escapes_queen_adding_second_attack_on_seventh_rank_pawn",
+                                  ("The rook evades the queen by joining the other rook against a seventh-rank pawn.",),
+                                  bindings=(("pawn", pawn),), lines=((move,),))
+
+
+@rule(moves=moves_by(chess.ROOK, capture=False))
+def rook_attacks_queen_with_diagonal_support(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        end = move.to_square
+        child = context.child(move)
+        guards = child.attackers_mask(us, end) & board.queens & chess.BB_DIAG_ATTACKS[end][0]
+        shelter = chess.BB_KING_ATTACKS[board.king(not us)] & board.pieces_mask(chess.PAWN, not us)
+        if not guards or not shelter & chess.BB_FILES[chess.square_file(end)]:
+            continue
+        for take in context.captures_on_landing(move):
+            if board.piece_type_at(take.from_square) != chess.QUEEN:
+                continue
+            if not any(chess.between(end, pawn) & chess.BB_SQUARES[take.from_square]
+                       for pawn in chess.scan_forward(shelter & chess.BB_FILES[chess.square_file(end)])):
+                continue
+            if not child.attacks_mask(end) & chess.BB_SQUARES[take.from_square]:
+                continue
+            after = play(child, take)
+            for back in after.generate_legal_captures(from_mask=guards, to_mask=chess.BB_SQUARES[end]):
+                if not any(play(after, back).generate_legal_captures(to_mask=chess.BB_SQUARES[end])):
+                    yield Explanation(move, "rook_attacks_queen_with_safe_diagonal_queen_recapture",
+                                      ("The rook attacks the queen in front of a shelter pawn. Its queen backs it diagonally"
+                                       " and can recapture safely.",), lines=((move, take, back),))
+
+
+@rule(moves=moves_by(chess.QUEEN, target=chess.PAWN))
+def queen_escapes_rook_and_takes_pawn(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        start, end = move.from_square, move.to_square
+        if not board.attackers_mask(not us, start) & board.rooks or context.captures_on_landing(move):
+            continue
+        targets = context.child(move).attacks_mask(end)
+        if targets & board.pieces_mask(chess.PAWN, not us) and targets & board.pieces_mask(chess.ROOK, us):
+            yield Explanation(move, "queen_escapes_rook_winning_pawn_and_covering_own_rook",
+                              ("The queen escapes a rook by taking a pawn, attacking a second pawn"
+                               " and guarding a friendly rook.",), lines=((move,),))

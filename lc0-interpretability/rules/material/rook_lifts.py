@@ -3,6 +3,7 @@
 import chess
 
 from ..core import Explanation
+from ..geometry import play
 from ..queries import moves_by
 from ..registry import rule
 
@@ -53,3 +54,26 @@ def rook_leaves_bishop_attack_for_center(context, moves):
             yield Explanation(move, "rook_evades_bishop_to_back_center_pawn",
                               ("The rook escapes a bishop attack and backs its central pawn.",),
                               lines=((move,),))
+
+
+@rule(moves=moves_by(chess.ROOK, capture=False, to_mask=chess.BB_FILE_A | chess.BB_FILE_H))
+def rook_attacks_queen_in_front_of_own_pawn(context, moves):
+    board = context.board
+    us = board.turn
+    third = chess.BB_RANK_3 if us else chess.BB_RANK_6
+    for move in moves:
+        end = move.to_square
+        if not chess.BB_SQUARES[end] & third or not context.child(move).attackers_mask(us, end) & board.queens:
+            continue
+        file = chess.BB_FILES[chess.square_file(end)]
+        child = context.child(move)
+        targets = child.attacks_mask(end) & file
+        if not (targets & board.pieces_mask(chess.QUEEN, not us) and targets & board.pieces_mask(chess.PAWN, us)):
+            continue
+        for take in context.captures_on_landing(move):
+            if board.piece_type_at(take.from_square) == chess.QUEEN:
+                after = play(child, take)
+                for back in after.generate_legal_captures(from_mask=after.queens, to_mask=chess.BB_SQUARES[end]):
+                    yield Explanation(move, "rook_swings_in_front_of_edge_pawn_attacking_queen_under_queen_cover",
+                                      ("The rook swings to the wing, attacking the queen and defending the edge pawn."
+                                       " The friendly queen can recapture.",), lines=((move, take, back),))
