@@ -4,7 +4,7 @@ import chess
 
 from ..core import Explanation
 from ..geometry import play
-from ..queries import CENTER
+from ..queries import CENTER, moves_by
 from ..registry import rule
 
 
@@ -177,3 +177,21 @@ def queen_evades_bishop_and_pins_pawn_to_king(context):
                     bindings=(("queen", move.to_square), ("pinned_pawn", chess.lsb(screen))),
                     lines=((move,),),
                 )
+
+
+@rule(moves=moves_by(chess.QUEEN, capture=False))
+def queen_retreat_targets_advanced_pawn(context, moves):
+    board = context.board
+    us = board.turn
+    third = chess.BB_RANK_3 if us else chess.BB_RANK_6
+    pawns = board.pieces_mask(chess.PAWN, not us) & third
+    for move in moves:
+        if not board.attackers_mask(not us, move.from_square) & board.bishops:
+            continue
+        targets = context.child(move).attacks_mask(move.to_square) & pawns
+        if targets and not targets & chess.BB_RANKS[chess.square_rank(move.to_square)]:
+            if (chess.square_file(move.to_square) == chess.square_file(move.from_square)
+                    and not context.captures_on_landing(move)):
+                yield Explanation(move, "queen_escapes_up_file_attacking_advanced_pawn",
+                                  ("The queen escapes a bishop along its file and attacks an advanced pawn.",),
+                                  bindings=(("pawn", chess.lsb(targets)),))

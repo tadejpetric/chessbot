@@ -1,0 +1,29 @@
+import chess
+
+from dataloader import replay
+from tests.queue_case import QueueCase
+
+
+class JohansenTests(QueueCase):
+    def test_restrain_pair(self):
+        board = replay("master-00007:5")
+        feature = "fianchetto_restrains_center_pair"
+        self.assertFeature(board, "d7d6", feature, {chess.E4: None, chess.E3: "P"})
+        self.assertFeature(board.mirror(), "d2d3", feature)
+
+    def test_knight_already_guards_other_center_pawn(self):
+        self.assertFeature(replay("master-00007:6"), "c1e3", "bishop_develops_to_reinforce_center_pair",
+                           {chess.C3: None, chess.B1: "N"})
+
+    def test_check_down_long_diagonal(self):
+        feature = "bishop_takes_knight_with_check_doubling_pawns"
+        for ply in (9, 11):
+            with self.subTest(ply=ply):
+                board = replay(f"master-00007:{ply}")
+                self.assertFeature(board, "g7c3", feature, {chess.F4: None, chess.D2: "P"})
+
+    def test_queen_race_for_loose_pawn(self):
+        self.assertQueueLine("master-00007:20", [
+            ("g1f3", "d1d2", "queen_steps_up_to_guard_f_pawn", {chess.D6: None, chess.D8: "q"}),
+            (None, "d6f4", "queen_takes_loose_f_pawn_before_castling", {chess.C3: None, chess.D2: "B"}),
+        ])
