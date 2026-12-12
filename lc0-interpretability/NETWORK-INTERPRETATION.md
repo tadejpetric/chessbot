@@ -53,3 +53,9 @@ At `master-00008:87` and `:91` the same side faces the same board after the cycl
 | Copy all seven past snapshots, columns 13 through 103, from ply 87 | 10.69% |
 
 Replacing the past snapshots restores ...h5 to first place. The flag contributes, but recent piece placements also affect the ranking. [The cycle rule](rules/repetition.py) uses a repeated board and the preceding moves to propose the start of the same legal cycle. It does not claim that LC0 always seeks repetition.
+
+### A race between mating threats
+
+At `master-00010:72` the top T1 move is Qe6 (28.8%). If Black passes, Qe8+ has only two replies. Kh7 allows Be4# and Bf8 allows Qxf8#. Moving the white rook from f7 to f5 in the current planes drops Qe6 to 3.0%. Moving Black’s pawn from g4 back to g5 raises it to 80.3%. These results suggest competing priorities around both kings.
+
+In the actual game Qe6 abandons the b3–d1 diagonal. At `:73` T1 switches to ...Qxh3+ (64.4%), and the only evasion Kg1 permits ...Rd1#. Putting the queen back on b3 leaves Qxd1 available and cuts ...Qxh3+ to 28.6%. [The queen attack rule](rules/material/queen_net.py) treats the first idea as a conditional threat. [The checking rule](rules/mates.py) verifies the second against every legal reply. This distinction lets the policy reproduce a move that loses even when the answer is a forced mate.

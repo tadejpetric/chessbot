@@ -41,3 +41,27 @@ class HagbergTests(QueueCase):
     def test_rook_exchange_keeps_pawn_support(self):
         self.assertFeature(replay("master-00010:58"), "f3f5",
                            "rook_takes_rook_instead_of_pawn_recapture", {chess.E4: None})
+
+    def test_shelter_break_and_block(self):
+        self.assertFeature(replay("master-00010:70"), "f3g4",
+                           "bishop_blocks_break_against_queen_attacked_shelter",
+                           {chess.G5: None, chess.G6: "p"})
+        self.assertFeature(replay("master-00010:71"), "g5g4",
+                           "pawn_backs_queen_check_forcing_king_to_back_rank",
+                           {chess.H4: None, chess.E1: "q"})
+
+    def test_competing_mating_attacks(self):
+        board = replay("master-00010:72")
+        feature = "queen_prepares_file_entry_with_mate_in_two_threat"
+        threats = self.assertFeature(board, "b3e6", feature, {chess.F7: None, chess.F5: "R"})
+        self.assertIsNone(next(m.strength for m in threats.matches if m.rule == feature))
+        board.push_uci("b3e6")
+        mate = "heavy_piece_check_forces_mate"
+        attack = self.assertFeature(board, "h4h3", mate, {chess.E6: None, chess.B3: "Q"})
+        self.assertFeature(board.mirror(), "h5h6", mate)
+        self.assertEqual(attack.proof.rule, mate)
+        line, = attack.proof.lines
+        self.assertEqual([m.uci() for m in line], ["h4h3", "g2g1", "d2d1"])
+        for move in line:
+            board.push(move)
+        self.assertTrue(board.is_checkmate())

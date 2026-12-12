@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..queries import moves_by
+from ..queries import in_check, moves_by
 from ..registry import rule
 
 
@@ -91,16 +91,19 @@ def pawn_supported_queen_file_check(context, moves):
                               lines=((move,),))
 
 
-@rule(moves=moves_by(chess.ROOK, capture=False))
-def rook_blocks_attacking_queen(context, moves):
+@rule(when=in_check)
+def block_attacking_queen(context):
     board = context.board
-    if not board.is_check():
+    checker = board.queens & board.checkers_mask()
+    if not checker:
         return
-    for move in moves:
-        if context.child(move).attacks_mask(move.to_square) & board.queens & board.checkers_mask():
-            yield Explanation(move, "rook_blocks_check_attacking_queen",
-                              ("The rook blocks a check and attacks the checking queen.",),
-                              lines=((move,),))
+    for piece in (chess.ROOK, chess.BISHOP):
+        for move in context.query(moves_by(piece, capture=False)):
+            if context.child(move).attacks_mask(move.to_square) & checker:
+                name = chess.piece_name(piece)
+                yield Explanation(move, f"{name}_blocks_check_attacking_queen",
+                                  (f"The {name} blocks a check and attacks the checking queen.",),
+                                  lines=((move,),))
 
 
 @rule(moves=moves_by(chess.ROOK, capture=False, from_mask=chess.BB_CORNERS))

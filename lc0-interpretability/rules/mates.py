@@ -197,3 +197,21 @@ def sacrifices_for_mate(context):
                 tuple((move, branch.reply, branch.mate) for branch in branches),
                 Strength.FORCED_MATE_NEXT_TURN,
             )
+
+
+
+@rule(when=has_heavy_piece)
+def protected_checks_for_mate(context):
+    board = context.board
+    for move in context.legal_moves:
+        if (move not in context.checking_moves or context.captures_on_landing(move)
+                or board.piece_type_at(move.from_square) not in (chess.QUEEN, chess.ROOK)):
+            continue
+        branches = replies_with_mates(context.child(move))
+        if branches:
+            yield Explanation(
+                move, "heavy_piece_check_forces_mate",
+                ("The checking piece cannot be taken and every legal evasion allows mate in one.",),
+                tuple((move, branch.reply, branch.mate) for branch in branches),
+                Strength.FORCED_MATE_NEXT_TURN,
+            )
