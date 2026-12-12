@@ -227,3 +227,18 @@ def queen_takes_checking_rook_to_keep_rook_on_pawn_file(context):
                         bindings=(("rook", other.from_square), ("pawn", take.to_square)),
                         lines=((move, take, chess.Move(other.from_square, take.to_square)), (other, take)),
                     )
+
+
+@rule(when=in_check)
+def king_returns_behind_pawns(context):
+    board = context.board
+    us = board.turn
+    home = chess.BB_RANK_1 if us else chess.BB_RANK_8
+    for move in context.moves_by_piece.get(chess.KING, ()):
+        if not chess.BB_SQUARES[move.to_square] & home:
+            continue
+        cover = chess.BB_KING_ATTACKS[move.to_square] & board.pieces_mask(chess.PAWN, us)
+        if chess.popcount(cover) >= 2 and board.attackers_mask(us, move.to_square) & board.rooks:
+            yield Explanation(move, "king_evades_to_rook_and_pawn_cover",
+                              ("The king evades check on a rook-guarded home square behind two or more pawns.",),
+                              lines=((move,),))
