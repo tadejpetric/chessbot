@@ -238,7 +238,7 @@ def king_returns_behind_pawns(context):
         if not chess.BB_SQUARES[move.to_square] & home:
             continue
         cover = chess.BB_KING_ATTACKS[move.to_square] & board.pieces_mask(chess.PAWN, us)
-        if chess.popcount(cover) >= 2 and board.attackers_mask(us, move.to_square) & board.rooks:
+        if chess.popcount(cover) >= 2 and context.child(move).attackers_mask(us, move.to_square) & board.rooks:
             yield Explanation(move, "king_evades_to_rook_and_pawn_cover",
                               ("The king evades check on a rook-guarded home square behind two or more pawns.",),
                               lines=((move,),))

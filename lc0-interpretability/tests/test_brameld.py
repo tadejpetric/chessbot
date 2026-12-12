@@ -2,6 +2,7 @@
 
 import chess
 
+from dataloader import replay
 from tests.queue_case import QueueCase
 
 
@@ -31,6 +32,13 @@ class BrameldTests(QueueCase):
             ("c1f4", "e5d6", "pawn_capture_invites_adjacent_bishop_recapture", {chess.E7: None}),
             ("b8c6", "b8c6", "knight_develops_against_pawn_under_bishop_pressure", {chess.H5: None}),
         ))
+
+    def test_knight_recapture_clears_bishop_exchange(self):
+        board = replay("master-00002:19")
+        feature = "knight_recapture_allows_bishop_exchange_with_queen_tempo"
+        analysis = self.assertFeature(board, "d6e5", feature, {chess.H5: None, chess.G6: "b"})
+        line = next(m.lines[0] for m in analysis.matches if m.rule == feature)
+        self.assertEqual([m.uci() for m in line], ["d6e5", "f3e5", "h5e2"])
 
     def test_second_queue_game_queenside_expansion(self):
         self.assertQueueLine("master-00002:18", (

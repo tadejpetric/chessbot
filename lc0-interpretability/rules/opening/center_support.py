@@ -133,3 +133,30 @@ def pawn_reinforces_attacked_center(context, moves):
                                   ("support", move.to_square)),
                         lines=((move, *line),),
                     )
+
+
+@rule(moves=moves_by(chess.PAWN, target=chess.PAWN, to_mask=CENTER))
+def knight_recapture_opens_bishop_exchange(context, moves):
+    board = context.board
+    us = board.turn
+    own = board.pieces_mask(chess.BISHOP, us)
+    enemy = board.pieces_mask(chess.BISHOP, not us)
+    if not own or not enemy:
+        return
+    for move in moves:
+        if not board.attackers_mask(us, move.to_square) & board.knights:
+            continue
+        child = context.child(move)
+        for reply in context.captures_on_landing(move):
+            if child.piece_type_at(reply.from_square) != chess.KNIGHT:
+                continue
+            after = play(child, reply)
+            for take in after.generate_legal_captures(from_mask=own, to_mask=enemy):
+                ray = chess.between(take.from_square, take.to_square)
+                if ray & child.occupied != chess.BB_SQUARES[reply.from_square]:
+                    continue
+                final = play(after, take)
+                if final.attacks_mask(take.to_square) & board.pieces_mask(chess.QUEEN, not us):
+                    yield Explanation(move, "knight_recapture_allows_bishop_exchange_with_queen_tempo",
+                                      ("If a knight recaptures in the center, it clears a bishop capture attacking the queen.",),
+                                      lines=((move, reply, take),))
