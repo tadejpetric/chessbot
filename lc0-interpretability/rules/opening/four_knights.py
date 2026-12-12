@@ -1,4 +1,4 @@
-"""Development, pins and exchanges around two opposed e-pawns."""
+"""Development, pins and exchanges around opposing c- or e-pawns."""
 
 import chess
 
@@ -6,6 +6,7 @@ from ..core import Explanation
 from ..geometry import play
 from ..queries import CENTER, moves_by
 from ..registry import rule
+from .english import facing_c_pawns
 
 
 def facing_e_pawns(context):
@@ -32,7 +33,11 @@ def knight_defends_own_e_pawn(context):
                               lines=((move,),))
 
 
-@rule(when=facing_e_pawns)
+def c_or_e_pawns_face_off(context):
+    return facing_e_pawns(context) or facing_c_pawns(context)
+
+
+@rule(when=c_or_e_pawns_face_off)
 def break_with_four_developed_knights(context):
     board = context.board
     if chess.popcount(board.knights & ~chess.BB_BACKRANKS) != 4:

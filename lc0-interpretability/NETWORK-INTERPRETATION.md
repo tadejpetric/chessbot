@@ -132,3 +132,17 @@ For each row, copy just the other game's 12 current piece planes into the origin
 | 18, d7 and e6 | +3.577 | −0.582 | +0.950 | +3.390 |
 
 The e5 patch reverses game 12's first choice. In game 18 it closes much of the gap while leaving ...Nc6 first. Information at e5 thus affects the comparison, though the intervention does not isolate a unique concept encoded there.
+
+### Pawn support and the choice of a one- or two-square advance
+
+At `master-00019:14` the b3 pawn can replace White's c-pawn after c4 dxc4. Returning the b-pawn to b2 in the current planes switches T1 from c4 to c3. The c4 prior falls from 40.5% to 2.4%. The c4 minus c3 logit margin changes from +1.880 to −2.467. Replacing the b3 → c4 message alone in block 5, head 0 gives −0.254. Replacing only the c4 residual after that block gives −1.477, compared with +1.464 for c3 and +1.933 for c2. Moving the h6 pawn to h7 instead leaves c4 first at 47.5%. The [pawn-chain rules](rules/opening/caro_kann.py) check which advance has b-pawn support and verify the recapture after the central exchange.
+
+At `master-00020:9` the four knights are out and both c-pawns have advanced two squares. Black can play ...d5 cxd5 Nxd5 Nxd5 Qxd5. T1 prefers ...d6 at 44.2%. Returning White's g2 bishop to f1 switches the top move to ...d5 and leaves ...d6 at 2.5%. The ...d6 minus ...d5 margin goes from +1.790 to −3.242. Patching the original run with the edited d5 residual after block 9 gives −1.786. The same patch at d7 gives +1.569. The [English Opening rules](rules/opening/english.py) recognize the difference in development. Swapping the side-to-move input plane alone left the leading choice unchanged at each of plies 6–13.
+
+### A queen behind a pawn that can move with tempo
+
+At `master-00020:48` the g5 pawn sits on both queens' diagonals. Each queen is screened by its e-pawn. After Nxg5, either ...e6 or ...e5 uncovers an attack on the knight. White has e4, attacking the bishop on f5 and simultaneously revealing the queen's defense of g5. The [rule](rules/material/knight_and_queen_diagonals.py) checks both clearances and the legal Qxg5 Qxg5 sequence. At ply 44 the [counterattack](rules/material/pawn_counterattack.py) also checks 36 immediate replies to g4. In the line ...hxg5 gxf5 both ...Bxf5 and ...gxf5 allow Nxg5.
+
+Moving White's queen from d2 to e2 drops Nxg5 from 42.6% to 6.6%. The Nxg5 minus Rbc1 margin falls from +0.696 to −0.156. Copying just the edited g5 residual after block 9 gives −0.361, compared with +0.709 for e3. Moving the queen to d1 instead also removes the diagonal defense, yet Nxg5 stays first at 17.9%. Other factors influence the ranking.
+
+To test the continuation, replay Nxg5 e6 e4 from the original position and each edit. Preserve the earlier snapshots and replace the piece planes of each new snapshot from ply 48 onward with its edited counterpart. T1 chooses ...Bf6 in the original line and ...Qxg5 with either queen edit (92.0% with Qe2 and 92.4% with Qd1). This supplies a concrete control for the legality of the defending recapture. It leaves open how much of the continuation T1 represents at the root.
