@@ -36,6 +36,10 @@ def knight_forks_pawn_chain(context, moves):
     us = board.turn
     enemy = board.pieces_mask(chess.PAWN, not us)
     for move in moves:
+        # Keep routine development against a protected center separate
+        # from a knight exploiting a chain after development.
+        if chess.BB_SQUARES[move.from_square] & chess.BB_BACKRANKS:
+            continue
         end = move.to_square
         pawns = chess.BB_KNIGHT_ATTACKS[end] & enemy
         if chess.popcount(pawns) < 2 or not pawns & CENTER:
