@@ -192,3 +192,41 @@ def king_leaves_file_of_queen_check(context, moves):
                 yield Explanation(move, "king_leaves_f_file_before_bishop_backed_queen_check",
                                   ("The king steps away before a bishop-backed queen check down the f-file.",),
                                   lines=((move, check),))
+
+
+@rule(moves=moves_by(chess.BISHOP, target=chess.PAWN, to_mask=chess.BB_FILE_H))
+def bishop_sacrifice_opens_file_to_king(context, moves):
+    board = context.board
+    us = board.turn
+    king = board.king(not us)
+    if not chess.BB_SQUARES[king] & chess.BB_FILE_G:
+        return
+    for move in moves:
+        end = move.to_square
+        if not chess.BB_PAWN_ATTACKS[not us][end] & chess.BB_SQUARES[move.from_square]:
+            continue
+        for take in context.captures_on_landing(move):
+            if not chess.BB_SQUARES[take.from_square] & board.pawns & chess.BB_FILE_G:
+                continue
+            after = play(context.child(move), take)
+            for check in after.generate_legal_moves(from_mask=after.rooks, to_mask=chess.BB_FILE_G):
+                if (after.gives_check(check) and not any(play(after, check).generate_legal_captures(
+                        to_mask=chess.BB_SQUARES[check.to_square]))):
+                    yield Explanation(move, "chased_bishop_takes_h_pawn_opening_rook_check_after_recapture",
+                                      ("The attacked bishop takes the h-pawn. Recapturing with the g-pawn"
+                                       " would open the g-file for a rook check.",), lines=((move, take, check),))
+
+
+@rule(moves=moves_by(chess.KING, to_mask=chess.BB_CORNERS, capture=False))
+def step_off_rook_pin(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        start, end = move.from_square, move.to_square
+        for pawn in chess.scan_forward(chess.BB_KING_ATTACKS[start] & chess.BB_KING_ATTACKS[end]
+                                       & board.pieces_mask(chess.PAWN, us)):
+            if (board.is_pinned(us, pawn) and board.attackers_mask(not us, pawn) & board.rooks
+                    and not context.child(move).is_pinned(us, pawn)):
+                yield Explanation(move, "king_enters_corner_freeing_shelter_pawn_from_rook_pin",
+                                  ("The king enters the corner, freeing the shelter pawn from a rook pin"
+                                   " while keeping it defended.",), bindings=(("pawn", pawn),), lines=((move,),))

@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import play
+from ..geometry import exchange_on, play
 from ..queries import CENTER, moves_by, passed_pawns
 from ..registry import rule
 
@@ -75,6 +75,13 @@ def queen_invites_exchange_on_file(context, moves):
             after = play(child, reply)
             for take in after.generate_legal_captures(from_mask=after.bishops,
                                                      to_mask=chess.BB_SQUARES[move.to_square]):
+                cost, line = exchange_on(child, move.to_square)
+                if cost > 1:
+                    yield Explanation(move, "queen_takes_center_pawn_but_loses_material_to_another_exchange",
+                                      ("The opponent need not exchange queens on the central pawn."
+                                       " The best local capture sequence costs more than the pawn.",),
+                                      lines=((move, *line),))
+                    continue
                 yield Explanation(move, "queen_takes_center_pawn_offering_bishop_recapture",
                                   ("If the queens trade over the pawn, a bishop can recapture in the center.",),
                                   lines=((move, reply, take),))

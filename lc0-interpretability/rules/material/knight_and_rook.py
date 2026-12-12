@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import play
+from ..geometry import PIECE_VALUES, exchange_on, material_gain, play
 from ..queries import CENTER, EDGE_FILES, moves_by
 from ..registry import rule
 
@@ -71,9 +71,29 @@ def knight_fork_from_edge(context, moves):
         end = move.to_square
         targets = chess.BB_KNIGHT_ATTACKS[end] & board.occupied_co[not us]
         if targets & board.rooks and targets & board.pawns & CENTER:
-            yield Explanation(move, "edge_knight_forks_rook_and_center_pawn",
-                              ("The knight comes off the edge to fork a rook and central pawn.",),
-                              bindings=(("rook", chess.lsb(targets & board.rooks)), ("pawn", chess.lsb(targets & board.pawns & CENTER))))
+            bindings = (("rook", chess.lsb(targets & board.rooks)), ("pawn", chess.lsb(targets & CENTER & board.pawns)))
+            captures = context.captures_on_landing(move)
+            if not captures:
+                yield Explanation(move, "edge_knight_forks_rook_and_center_pawn",
+                                  ("A knight leaves the edge to fork a rook and central pawn without being taken.",),
+                                  bindings=bindings, lines=((move,),))
+            else:
+                lines = []
+                for take in captures:
+                    after = play(context.child(move), take)
+                    for queen in after.pieces(chess.QUEEN, not us):
+                        gain, line = exchange_on(after, queen)
+                        if (gain > PIECE_VALUES[chess.KNIGHT] and chess.BB_SQUARES[take.from_square]
+                                & chess.between(line[0].from_square, queen)):
+                            lines.append((move, take, *line))
+                            break
+                    else:
+                        break
+                else:
+                    yield Explanation(move, "edge_knight_fork_deflects_screen_in_front_of_queen",
+                                      ("The knight forks a rook and a central pawn. Every capture of the knight"
+                                       " opens a line to the queen with a gain worth more than a knight.",),
+                                      bindings=bindings, lines=tuple(lines))
         if targets & board.queens and not context.captures_on_landing(move):
             yield Explanation(move, "edge_knight_returns_with_tempo_on_queen",
                               ("The knight returns from the rim with a safe attack on the queen.",),
@@ -122,3 +142,64 @@ def reinforce_center_with_rook_pawn(context, moves):
             yield Explanation(move, "rook_backed_f_pawn_backs_center_and_challenges_g_pawn",
                               ("The f-pawn reinforces the center and challenges the advanced g-pawn with a rook behind it.",),
                               lines=((move,),))
+
+
+def winning_fork_replies(board, queen, other):
+    """Track both targets even when one moves away with check or a capture."""
+    results = []
+    for reply in board.legal_moves:
+        after = play(board, reply)
+        cost = material_gain(board, reply)
+        for target in (queen, other):
+            square = reply.to_square if reply.from_square == target else target
+            gain, line = exchange_on(after, square)
+            if gain - cost >= PIECE_VALUES[chess.KNIGHT]:
+                results.append((reply, *line))
+                break
+        else:
+            return ()
+    return tuple(results)
+
+
+@rule(moves=moves_by(chess.ROOK, target=chess.ROOK))
+def rook_trade_clears_winning_knight_fork(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        start = move.from_square
+        knights = board.attackers_mask(us, start) & board.knights
+        if not knights or not chess.BB_KNIGHT_ATTACKS[start] & board.pieces_mask(chess.QUEEN, not us):
+            continue
+        child = context.child(move)
+        for back in context.captures_on_landing(move):
+            after = play(child, back)
+            targets = chess.BB_KNIGHT_ATTACKS[start] & after.occupied_co[not us]
+            others = targets & (after.bishops | after.knights | after.rooks)
+            for queen in chess.scan_forward(targets & after.queens):
+                for piece in chess.scan_forward(others):
+                    for fork in after.generate_legal_moves(from_mask=knights, to_mask=chess.BB_SQUARES[start]):
+                        lines = winning_fork_replies(play(after, fork), queen, piece)
+                        if lines:
+                            yield Explanation(move, "rook_trade_clears_knight_fork_with_material_gain_after_every_reply",
+                                              ("After this recapture a knight can fork the queen and another piece"
+                                               " from the rook's old square. Every answer to the fork permits a local"
+                                               " exchange gaining at least a minor piece, counting the reply's capture.",),
+                                              bindings=(("fork", start), ("queen", queen), ("piece", piece)),
+                                              lines=tuple((move, back, fork, *line) for line in lines))
+
+
+@rule(moves=moves_by(chess.KNIGHT, target=chess.KNIGHT, to_mask=CENTER))
+def knight_eliminates_fork_of_queen(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        start, end = move.from_square, move.to_square
+        threats = chess.BB_KNIGHT_ATTACKS[end] & board.occupied_co[us]
+        if not (threats & board.queens and threats & chess.BB_SQUARES[start]):
+            continue
+        cost, line = exchange_on(context.child(move), end)
+        if cost <= PIECE_VALUES[chess.KNIGHT]:
+            yield Explanation(move, "knight_takes_central_knight_forking_it_and_queen",
+                              ("A knight takes its attacker, also removing the threat to the queen."
+                               " Further captures on that square cost at most the knight.",),
+                              lines=((move, *line),))

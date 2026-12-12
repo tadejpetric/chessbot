@@ -143,3 +143,118 @@ def challenge_advanced_b_pawn(context):
             yield Explanation(move, "a_pawn_break_beside_locked_center",
                               ("With the king pawns locked, the a-pawn challenges an advanced b-pawn.",),
                               lines=((move,),))
+
+
+@rule(when=locked_king_pawns)
+def queenside_routes_against_locked_center(context):
+    board = context.board
+    us = board.turn
+    home = chess.BB_RANK_1 if us else chess.BB_RANK_8
+    third = chess.BB_RANK_3 if us else chess.BB_RANK_6
+    own = board.pieces_mask(chess.PAWN, us)
+    opposing = board.pieces_mask(chess.PAWN, not us)
+    flank = chess.BB_FILE_A & third
+    if board.has_kingside_castling_rights(not us):
+        for move in context.query(moves_by(chess.BISHOP, from_mask=home & chess.BB_FILE_C, to_mask=flank, capture=False)):
+            pawns = context.child(move).attacks_mask(move.to_square) & opposing & chess.BB_FILE_D
+            if (pawns and board.attackers_mask(not us, chess.E5 if us else chess.E4) & pawns
+                    and not context.captures_on_landing(move)):
+                yield Explanation(move, "bishop_develops_on_a_file_against_king_pawn_support",
+                                  ("Through the vacant b-pawn square, the bishop attacks the d-pawn"
+                                   " supporting the center before the opposing king castles.",),
+                                  lines=((move,),))
+    for move in context.query(moves_by(chess.PAWN, from_mask=chess.BB_FILE_A, capture=False)):
+        end = move.to_square
+        if abs(end - move.from_square) != 16 or context.captures_on_landing(move):
+            continue
+        step = end + (8 if us else -8)
+        targets = chess.BB_PAWN_ATTACKS[us][step] & board.pieces_mask(chess.QUEEN, not us)
+        if (targets and not board.piece_at(step) and board.attackers_mask(us, step) & board.knights
+                and context.child(move).attackers_mask(us, end) & board.rooks & chess.BB_FILE_A):
+            yield Explanation(move, "rook_pawn_prepares_knight_backed_chase_of_queen",
+                              ("The rook's pawn can take two steps and then attack the queen"
+                               " with knight support on its next advance.",),
+                              bindings=(("entry", step), ("queen", chess.lsb(targets))), lines=((move,),))
+    if not own & third & chess.BB_FILE_D:
+        return
+    for move in context.query(moves_by(chess.BISHOP, from_mask=home & chess.BB_FILE_C,
+                                      to_mask=third & chess.BB_FILE_E, capture=False)):
+        targets = context.child(move).attacks_mask(move.to_square)
+        knights = targets & board.pieces_mask(chess.KNIGHT, not us) & chess.BB_FILE_B
+        if (knights and targets & own & chess.BB_FILE_F and board.attackers_mask(us, move.to_square) & own
+                and not context.captures_on_landing(move)):
+            yield Explanation(move, "queen_bishop_develops_behind_locked_center_against_flank_knight",
+                              ("The bishop develops behind the locked e-pawn, guards the f-pawn"
+                               " and looks down the diagonal at the opposing knight.",),
+                              bindings=(("knight", chess.lsb(knights)),), lines=((move,),))
+
+
+@rule(when=locked_king_pawns)
+def queen_escapes_onto_half_open_file(context):
+    board = context.board
+    us = board.turn
+    second = chess.BB_RANK_2 if us else chess.BB_RANK_7
+    if board.pieces_mask(chess.PAWN, us) & chess.BB_FILE_C:
+        return
+    for move in context.query(moves_by(chess.QUEEN, capture=False, to_mask=second & chess.BB_FILE_C)):
+        if not board.attackers_mask(not us, move.from_square) & board.bishops or context.captures_on_landing(move):
+            continue
+        targets = context.child(move).attacks_mask(move.to_square)
+        pawns = targets & board.pieces_mask(chess.PAWN, not us) & chess.BB_FILE_C
+        if pawns and targets & board.pieces_mask(chess.PAWN, us) & chess.BB_FILE_D:
+            yield Explanation(move, "queen_leaves_bishop_attack_for_c_file_defending_d_pawn",
+                              ("The queen escapes a bishop, preserves cover for the d-pawn"
+                               " and attacks the opposing c-pawn on the half-open file.",),
+                              bindings=(("pawn", chess.lsb(pawns)),), lines=((move,),))
+
+
+@rule(when=locked_king_pawns)
+def bishop_helps_queen_against_knight(context):
+    board = context.board
+    us = board.turn
+    for move in context.query(moves_by(chess.BISHOP, capture=False, to_mask=chess.BB_FILE_G)):
+        targets = context.child(move).attacks_mask(move.to_square)
+        for knight in chess.scan_forward(targets & board.pieces_mask(chess.KNIGHT, not us) & chess.BB_FILE_F):
+            if (board.attackers_mask(us, knight) & board.queens & chess.BB_FILE_F
+                    and not context.captures_on_landing(move)):
+                yield Explanation(move, "bishop_joins_queen_against_f_file_knight",
+                                  ("The bishop joins a queen on the f-file in attacking the knight.",),
+                                  bindings=(("knight", knight),), lines=((move,),))
+
+
+@rule(moves=moves_by(chess.PAWN, from_mask=chess.BB_FILE_D, target=chess.PAWN, to_mask=CENTER & chess.BB_FILE_E))
+def d_pawn_restores_locked_center(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        end = move.to_square
+        child = context.child(move)
+        guards = child.attackers_mask(us, end)
+        if (chess.BB_SQUARES[end] & (chess.BB_RANK_4 if us else chess.BB_RANK_5)
+                and board.pieces_mask(chess.PAWN, not us) & chess.BB_FILE_E & CENTER
+                and guards & board.knights and guards & board.queens
+                and child.attackers_mask(not us, end) & board.queens):
+            yield Explanation(move, "d_pawn_relocks_center_with_queen_and_knight_behind_capture",
+                              ("Capturing with the d-pawn restores the opposed e-pawns."
+                               " The knight and queen both back it against the opposing queen.",),
+                              lines=((move,),))
+
+
+@rule(when=locked_king_pawns)
+def prepare_queen_bishop_beside_blocking_knight(context):
+    board = context.board
+    us = board.turn
+    bishop, knight = (chess.C1, chess.D2) if us else (chess.C8, chess.D7)
+    if (board.piece_at(bishop) != chess.Piece(chess.BISHOP, us)
+            or board.piece_at(knight) != chess.Piece(chess.KNIGHT, us)):
+        return
+    pawn = chess.E5 if us else chess.E4
+    for move in context.query(moves_by(chess.PAWN, from_mask=chess.BB_FILE_B, capture=False)):
+        start, end = move.from_square, move.to_square
+        if not (abs(end - start) == 8 and chess.BB_KNIGHT_ATTACKS[knight] & chess.BB_SQUARES[end]
+                and chess.square_distance(bishop, start) == 1 and not chess.between(start, pawn) & board.occupied):
+            continue
+        yield Explanation(move, "b_pawn_frees_bishop_diagonal_to_locked_center_beside_knight",
+                          ("With the inner diagonal blocked by a knight, the b-pawn frees the bishop"
+                           " to attack the locked e-pawn. The knight protects the b-pawn.",),
+                          bindings=(("bishop", bishop), ("pawn", pawn)), lines=((move,),))

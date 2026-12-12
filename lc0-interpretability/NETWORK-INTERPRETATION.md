@@ -119,3 +119,16 @@ The early message contributes to this effect. Patching the original run with jus
 At `master-00017:19`, ...Nxe4 Nxe4 Bxe4 Rxe4 would lose a minor piece for a pawn. Moving the e1 rook to f1 in the current planes raises ...Nxe4 from 0.2% to 86.6%. Moving the rook up its file to e2 or e3 keeps it at 0.2%. With the f1 edit the ...cxd4 minus ...Nxe4 logit margin changes from +6.039 to −3.415. Patching the original run with just the edited e4 residual after block 3 yields −0.862. The equivalent c3 and b7 patches both give +6.043 to three decimal places. The fitted Python choice changes from ...cxd4 to ...Nxe4 with the f1 edit.
 
 At `:37` the same capture is again at 0.2%. This time either moving the e1 rook to a1 or moving the g2 bishop to f1 makes ...Nxe4 the first choice, at 38.0% and 49.6% respectively. The [local exchange calculation](rules/geometry.py) allows either player to stop and recomputes the legal captures after each removal. In both edits Black can now keep the pawn gain through a five-ply exchange. The [tests](tests/test_badea.py) check these changes. The fitted readout at the time of this investigation still slightly preferred ...g6 on these two edited boards. The residual experiment establishes an effect at the capture square, leaving open how T1 weighs the remaining defenders.
+
+### Comparing two Sicilians with different coverage of e5
+
+At ply 9 of `master-00012` and `master-00018`, only the black d- and e-pawns differ on the board. The d6 pawn guards e5 directly. With pawns on d7 and e6, the d-pawn can back ...Nc6 and the knight can respond to e5 with ...Nxe5. [The knight rule](rules/opening/sicilian_knights.py) checks that legal continuation. The two games have different histories.
+
+For each row, copy just the other game's 12 current piece planes into the original input. The table shows the ...Nc6 minus ...a6 logit margin. The last two columns replace only the indicated square's residual after block 6 with its value from the edited run. Since Black is moving, use `oriented(square, chess.BLACK)` to index the residuals.
+
+| Original game | Original | Other pawn placement | e5 patch | b5 patch |
+|---|---:|---:|---:|---:|
+| 12, d6 and e7 | −0.623 | +2.935 | +1.213 | −0.647 |
+| 18, d7 and e6 | +3.577 | −0.582 | +0.950 | +3.390 |
+
+The e5 patch reverses game 12's first choice. In game 18 it closes much of the gap while leaving ...Nc6 first. Information at e5 thus affects the comparison, though the intervention does not isolate a unique concept encoded there.
