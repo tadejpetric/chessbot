@@ -75,3 +75,24 @@ The following patches compare ...Nd3 with ...Rxd1 at `:51`. The edit moves only 
 | c5 after block 8 | +3.513 | −1.564 |
 
 The destination state carries a large effect by block 8. This does not establish that the network plays out either exchange. [The knight rule](rules/material/knight_forks.py) checks for an attack on both pawns in a central chain and follows the legal recaptures on the entry square.
+
+### A second defender behind the knight exchange
+
+At `master-00015:20`, Nxe5 Nxe5 Qxe5 permits ...Bxe5. T1 gives Nxe5 0.1%. Moving the black bishop from f6 to e7 in the current planes raises that to 77.1%, while moving it to g7 keeps e5 defended and gives 0.2%. The Nxe5 minus Qe4 logit margin changes from −5.963 to +2.672 with the e7 edit. Swapping just the e5 residual after block 8 gives +1.424. [The capture rule](rules/opening/center_captures.py) checks the queen’s safety after the two knights exchange.
+
+### A double push and the square it crosses
+
+At `master-00015:45` and `:49`, ...h5 attacks the queen on g4. After gxh6 en passant, ...Bxh6 is safe only while White’s bishop on c1 cannot recapture. A knight on d2 blocks that diagonal at ply 45. A rook on e3 blocks it at ply 49. Opening the diagonal in the current planes reduces T1’s ...h5 prior from 33.6% to 2.4% and from 29.2% to 4.8% respectively. At `:43` the diagonal starts open. The ...h5 prior rises from 2.1% to 26.6% if the knight moves from f3 to d2 and to 29.5% if the rook moves from e2 to e3.
+
+The table reports the ...h5 minus ...a5 logit margin. Each patch replaces the contribution from **h6 to h5 in block 10, head 1** (blocks numbered from one, heads from zero). The reciprocal column puts the original contribution into the edited run.
+
+| Current-plane edit | Original | Edited | Full patch | Weight only | Value only | Reciprocal |
+|---|---:|---:|---:|---:|---:|---:|
+| Knight d2 to f3 | +1.122 | −1.545 | −0.716 | +1.121 | −0.720 | +0.067 |
+| Rook e3 to e2 | +0.150 | −2.037 | −1.576 | +0.156 | −1.566 | −0.119 |
+
+The attention weight already exceeds 95% in both versions of each position. The value carries the difference. Moving the g5 pawn to f5 removes en passant on h6 and reduces the absolute effect of the full patch to 0.014 and 0.020. That control also changes other pawn attacks.
+
+Across the first 15 master games, 876 distinct encoded inputs admit 2,760 legal double pushes. The mean weight on the skipped square at the push destination in this head is 46.91% for the 173 pushes allowing a legal en passant reply and 11.00% for the other 2,587. The difference is the largest of the heads in this sample. That association and these two interventions leave open what other moves use the same head. [The Python rule](rules/flank/advanced_g_pawn.py) explicitly checks the en passant capture, the bishop reply and possible recaptures.
+
+Reproduce the two interventions with `python en_passant_probe.py`. Add `--games 15` to repeat the attention survey.

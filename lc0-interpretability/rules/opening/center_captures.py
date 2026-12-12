@@ -37,7 +37,18 @@ def pawn_and_knight_capture_on_opening_center_file(context):
         if not child.attackers_mask(color, move.to_square) & own_queens & file:
             continue
         for take in child.generate_legal_captures(from_mask=enemy_knights, to_mask=target):
-            for reply in play(child, take).generate_legal_captures(from_mask=own_queens & file, to_mask=target):
+            after = play(child, take)
+            for reply in after.generate_legal_captures(from_mask=own_queens & file, to_mask=target):
+                recaptured = play(after, reply)
+                refutation = next(recaptured.generate_legal_captures(to_mask=target), None)
+                if refutation:
+                    yield Explanation(
+                        move, "second_defender_can_take_recapturing_queen",
+                        ("After the knight exchange a further defender could take the recapturing queen.",),
+                        bindings=(("center", move.to_square), ("defender", refutation.from_square)),
+                        lines=((move, take, reply, refutation),),
+                    )
+                    continue
                 yield Explanation(
                     move, "knight_takes_center_pawn_with_queen_recapture",
                     ("The knight takes first and the queen can retake if the opposing knight exchanges.",),
