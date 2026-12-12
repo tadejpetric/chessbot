@@ -64,3 +64,39 @@ class AarefjordTests(QueueCase):
             self.assertIn(move, board.legal_moves)
             board.push(move)
         self.assertTrue(board.is_checkmate())
+
+    def test_bishop_backs_rook_challenge(self):
+        for ply in (68, 70):
+            self.assertQueueLine(f"master-00015:{ply}", [
+                (None, "g5e5", "rook_offers_central_exchange_with_bishop_recapture",
+                 {chess.B2: None, chess.C1: "B"}),
+            ])
+
+    def test_supported_pawn_blockade_works_in_and_out_of_check(self):
+        for ply in (75, 77):
+            board = replay(f"master-00015:{ply}")
+            self.assertEqual(board.is_check(), ply == 75)
+            self.assertFeature(board, "c7c5", "guarded_double_push_blockades_pawn_under_pressure",
+                               {chess.B6: None, chess.B5: "p"})
+
+    def test_bishop_forces_the_king_into_a_skewer_it_could_avoid_a_move_earlier(self):
+        for ply, move, feature, escapes in [
+            (102, "d3d4", "king_takes_pawn_into_forced_rook_skewer", {"d4e4", "d4e3", "d4c3"}),
+            (103, "h5g6", "bishop_check_draws_king_into_rook_skewer", {"d4e3", "d4c3"}),
+            (105, "h2d2", "rook_check_skewers_heavy_piece_after_every_evasion", {"d4e3", "d4c3"}),
+        ]:
+            with self.subTest(ply=ply):
+                board = replay(f"master-00015:{ply}")
+                analysis = self.assertFeature(board, move, feature, {chess.D7: None, chess.E7: "R"})
+                proof = next(m for m in analysis.matches if m.rule == feature)
+                self.assertEqual({line[-2].uci() for line in proof.lines}, escapes)
+                for line in proof.lines:
+                    self.assertEqual([line[-3].uci(), line[-1].uci()], ["h2d2", "d2d7"])
+        self.assertFeature(replay("master-00015:103").mirror(), "h4g3",
+                           "bishop_check_draws_king_into_rook_skewer")
+
+    def test_rook_skewer_fails_if_a_piece_can_block(self):
+        board = replay("master-00015:105")
+        # A bishop on e4 can block on d3 after the check.
+        self.assertFeature(board, "h2d2", "rook_check_skewers_heavy_piece_after_every_evasion",
+                           {chess.A3: None, chess.E4: "B"})
