@@ -59,3 +59,19 @@ Replacing the past snapshots restores ...h5 to first place. The flag contributes
 At `master-00010:72` the top T1 move is Qe6 (28.8%). If Black passes, Qe8+ has only two replies. Kh7 allows Be4# and Bf8 allows Qxf8#. Moving the white rook from f7 to f5 in the current planes drops Qe6 to 3.0%. Moving Black’s pawn from g4 back to g5 raises it to 80.3%. These results suggest competing priorities around both kings.
 
 In the actual game Qe6 abandons the b3–d1 diagonal. At `:73` T1 switches to ...Qxh3+ (64.4%), and the only evasion Kg1 permits ...Rd1#. Putting the queen back on b3 leaves Qxd1 available and cuts ...Qxh3+ to 28.6%. [The queen attack rule](rules/material/queen_net.py) treats the first idea as a conditional threat. [The checking rule](rules/mates.py) verifies the second against every legal reply. This distinction lets the policy reproduce a move that loses even when the answer is a forced mate.
+
+### A knight attack backed by two rooks
+
+At `master-00013:51` T1 gives ...Nd3 75.9%. It attacks b2, f4 and e5. Both captures on d3 can be met down the d-file, either Bxd3 Rxd3 Rxd3 Rxd3 or Rxd3 Rxd3 Bxd3 Rxd3. Moving either rook from the d-file to the e-file drops ...Nd3 to 0.1%. Moving b2 to b4 leaves it first at 48.9%. After all four rooks are gone, ...Nd3 at `:55` has no legal recapture and gets 87.0%.
+
+The following patches compare ...Nd3 with ...Rxd1 at `:51`. The edit moves only the rear rook from d8 to e8 in the current piece planes. Both candidates remain legal. Each entry is the raw logit difference for the knight move minus the rook move.
+
+| Single square exchanged | Original receiving edited state | Edit receiving original state |
+|---|---:|---:|
+| No patch | +3.623 | −1.638 |
+| d8 after block 1 | −1.093 | +2.012 |
+| d3 after block 7 | +0.882 | +4.974 |
+| d3 after block 8 | −3.117 | +5.072 |
+| c5 after block 8 | +3.513 | −1.564 |
+
+The destination state carries a large effect by block 8. This does not establish that the network plays out either exchange. [The knight rule](rules/material/knight_forks.py) checks for an attack on both pawns in a central chain and follows the legal recaptures on the entry square.

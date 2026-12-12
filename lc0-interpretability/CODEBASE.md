@@ -758,13 +758,13 @@ python corpus.py --db /tmp/lc0-seven.sqlite fit results/seven-case-readout.json
 python corpus.py --db /tmp/lc0-seven.sqlite evaluate results/seven-case-readout.json --split train
 ```
 
-For the queue readout, collect the same seven cases plus the reviewed corrections. Append a reviewed position to [queue-locators.txt](queue-locators.txt) when it needs a correction. The file lists one locator per line. Use a dedicated database because `--for-fit` assigns the entire selected games to training there. The final ranking pass accepts choices within three percentage points of LC0's top move.
+For the queue readout, collect the same seven cases plus the reviewed corrections. Append a reviewed position to [queue-locators.txt](queue-locators.txt) when it needs a correction. The file lists one locator per line. Use a dedicated database because `--for-fit` assigns the entire selected games to training there. The queue fit uses 80 epochs, followed by a ranking pass. It initially favors LC0’s top choice when the fitted scores are close, then accepts alternatives within three percentage points of that choice. Because many positions share features, the pass rechecks the full ordering before stopping early. This recipe targets next-move agreement. The resulting probabilities are uncalibrated.
 
 ```sh
 python corpus.py --db /tmp/lc0-queue.sqlite collect --cases
 python corpus.py --db /tmp/lc0-queue.sqlite collect --for-fit --pgn ../datasets/lc0-positions/master-games.pgn \
   --locator-file queue-locators.txt
-python corpus.py --db /tmp/lc0-queue.sqlite fit results/queue-readout.json --epochs 2400 --prioritize-moves
+python corpus.py --db /tmp/lc0-queue.sqlite fit results/queue-readout.json --epochs 80 --prioritize-moves
 ```
 
 For another sample, `--stride 16` takes plies 0, 16, 32 and so on. The default stride of 1 collects every position preceding a played move. Omit the game limit to read the whole PGN. Re-running collection can extend the sample at a denser stride.

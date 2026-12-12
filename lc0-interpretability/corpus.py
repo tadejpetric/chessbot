@@ -247,6 +247,8 @@ def training_snapshot(db, version):
 def prioritize_moves(model, training_examples):
     """Keep good alternatives and correct clear ranking errors in the policy readout."""
     comparisons = []
+    margin = 0.15
+    score = model.policy_score
     for target, features, _, _, _ in training_examples:
         peak = max(target.policy.values())
         good, others = [], []
@@ -256,20 +258,27 @@ def prioritize_moves(model, training_examples):
             if terms not in group:
                 group.append(terms)
         if others:
-            comparisons.append((good, others, features.moves.get(target.best_move)))
+            preferred = features.moves.get(target.best_move)
+            undecided = preferred and len(good) > 1 and score(preferred) >= max(map(score, good)) - margin
+            comparisons.append((good, others, preferred, undecided))
 
-    for iteration in range(640):
+    # Chains of shared features can need many passes. Check the actual
+    # ordering after a complete pass, since a later example can undo a fix.
+    for iteration in range(4096):
         changed = False
-        for good, others, preferred in comparisons:
-            winner = max(good, key=model.policy_score)
-            rival = max(others, key=model.policy_score)
-            # If promoting a close alternative repeatedly conflicts with
-            # another position, try the teacher's top choice for a few passes.
-            # Then resume accepting any move within the original tolerance.
-            if (80 <= iteration < 96 and preferred
-                    and model.policy_score(winner) <= model.policy_score(rival)):
-                winner = preferred
-            shortfall = 0.15 - (model.policy_score(winner) - model.policy_score(rival))
+        for good, others, preferred, undecided in comparisons:
+            winner = max(good, key=score)
+            rival = max(others, key=score)
+            # Start with the teacher's move if the fitted scores are tied
+            # or a close alternative loses to a clearly worse move. Relax
+            # this preference once the ordering has had time to settle.
+            if iteration < 128 and preferred:
+                if undecided:
+                    winner = preferred
+                    rival = max([rival, *(terms for terms in good if terms != preferred)], key=score)
+                elif score(winner) <= score(rival):
+                    winner = preferred
+            shortfall = margin - (score(winner) - score(rival))
             if shortfall <= 1e-6:
                 continue
             terms = winner.copy()
@@ -282,6 +291,9 @@ def prioritize_moves(model, training_examples):
                 model.policy[name] = model.policy.get(name, 0.) + shortfall * activation / squared
             changed = True
         if not changed:
+            break
+        if iteration % 32 == 31 and all(max(map(score, good)) > max(map(score, others)) + 1e-6
+                                        for good, others, _, _ in comparisons):
             break
 
 

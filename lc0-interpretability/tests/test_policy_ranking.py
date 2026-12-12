@@ -23,3 +23,10 @@ class PolicyRankingTests(unittest.TestCase):
         features = Features({"x": {"x": 1.}, "y": {"y": 1.}}, {})
         prioritize_moves(model, [(target, features, None, None, None)])
         self.assertEqual(model.policy, {"x": 1., "y": 2.})
+
+    def test_equal_fitted_scores_break_toward_distinguishable_teacher_choice(self):
+        model = Readout(policy={"x": 1., "y": 1.})
+        target = Prediction({"x": .41, "y": .39, "z": .20}, [], None)
+        features = Features({"x": {"x": 1.}, "y": {"y": 1.}}, {})
+        prioritize_moves(model, [(target, features, None, None, None)])
+        self.assertEqual(model.predict(target.policy, features).best_move, "x")

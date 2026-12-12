@@ -77,7 +77,7 @@ def pawn_blocks_bishop_line_to_shelter(context):
     board = context.board
     color = board.turn
     king = board.king(color)
-    if not opposed_rook_file(board) or king is None:
+    if king is None:
         return
     pawns = board.pieces(chess.PAWN, color)
     bishops = board.pieces(chess.BISHOP, not color)
@@ -88,7 +88,9 @@ def pawn_blocks_bishop_line_to_shelter(context):
                 reply = chess.Move(bishop, move.to_square)
                 recapture = chess.Move(pawn, move.to_square)
                 child = context.child(move)
-                if child.is_legal(reply) and play(child, reply).is_legal(recapture):
+                if not (child.is_legal(reply) and play(child, reply).is_legal(recapture)):
+                    continue
+                if opposed_rook_file(board):
                     yield Explanation(
                         move, "pawn_blocks_bishop_line_to_shelter",
                         ("The pawn interrupts the bishop's attack on the king shelter.",
@@ -96,6 +98,20 @@ def pawn_blocks_bishop_line_to_shelter(context):
                         bindings=(("block", move.to_square), ("shelter_pawn", pawn)),
                         lines=((move, reply, recapture),),
                     )
+
+                # The same interposition can meet a pawn break higher up the diagonal.
+                contested = child.attacks_mask(move.to_square) & child.attacks_mask(bishop)
+                for advance in child.generate_legal_moves(from_mask=child.pawns, to_mask=contested):
+                    if child.is_capture(advance):
+                        continue
+                    stop = chess.Move(move.to_square, advance.to_square)
+                    if play(child, advance).is_legal(stop):
+                        yield Explanation(
+                            move, "shelter_interposition_contests_bishop_backed_pawn_break",
+                            ("The pawn blocks the bishop and challenges a pawn break backed by that bishop.",),
+                            bindings=(("bishop", bishop), ("shelter_pawn", pawn)),
+                            lines=((move, reply, recapture), (move, advance, stop)),
+                        )
 
 
 @rule(moves=moves_by(chess.PAWN))
