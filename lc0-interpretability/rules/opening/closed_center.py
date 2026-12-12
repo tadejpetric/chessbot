@@ -83,6 +83,10 @@ def reinforce_locked_pawn(context):
             yield Explanation(move, "knight_develops_behind_locked_center",
                               ("A home knight develops to the second rank to defend the locked e-pawn.",),
                               lines=((move,),))
+    # A pawn lever can dissolve the chain immediately. The quiet queen
+    # development here presumes the locked pawn will still need support.
+    if board.attackers_mask(not us, chess.lsb(own)) & board.pawns:
+        return
     for move in context.query(moves_by(chess.QUEEN, from_mask=home, capture=False, to_mask=second)):
         if (context.child(move).attacks_mask(move.to_square) & own
                 and not board.has_castling_rights(us) and board.knights):
