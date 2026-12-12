@@ -111,3 +111,16 @@ def king_steps_behind_pawn_to_open_rook_lane(context):
                     bindings=(("king", retreat.to_square), ("rook", rook), ("entry_square", square)),
                     lines=((retreat,),),
                 )
+
+
+@rule()
+def castles_with_central_knight(context):
+    board = context.board
+    knights = board.knights & CENTER
+    if not knights:
+        return
+    for move in board.generate_castling_moves():
+        if not board.pawns & chess.BB_FILE_E:
+            yield Explanation(move, "castles_with_central_knight_on_open_king_file",
+                              ("With a knight in the center and the king file cleared of central pawns, the king castles.",),
+                              bindings=(("knight", chess.lsb(knights)),), lines=((move,),))
