@@ -18,3 +18,12 @@ class HagbergTests(QueueCase):
         self.assertFeature(replay("master-00010:32"), "h3h4",
                            "pawn_evades_knight_clearance_under_knight_cover",
                            {chess.F6: None, chess.D8: "q"})
+
+    def test_rook_defends_shelter_against_battery(self):
+        self.assertFeature(replay("master-00010:39"), "e8e7",
+                           "rook_guards_shelter_against_bishop_battery",
+                           {chess.B3: None, chess.C2: "Q"})
+
+    def test_rook_blocks_check_and_hits_queen(self):
+        self.assertFeature(replay("master-00010:42"), "e3g3", "rook_blocks_check_attacking_queen",
+                           {chess.G5: None, chess.H5: "q"})

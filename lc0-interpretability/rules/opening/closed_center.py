@@ -85,7 +85,7 @@ def reinforce_locked_pawn(context):
                               lines=((move,),))
     for move in context.query(moves_by(chess.QUEEN, from_mask=home, capture=False, to_mask=second)):
         if (context.child(move).attacks_mask(move.to_square) & own
-                and not board.has_castling_rights(us)):
+                and not board.has_castling_rights(us) and board.knights):
             yield Explanation(move, "queen_defends_locked_center_from_second_rank",
                               ("The queen develops to the second rank to defend the locked e-pawn.",),
                               lines=((move,),))
@@ -126,4 +126,16 @@ def attacked_knight_returns_inward(context):
                 and not context.captures_on_landing(move)):
             yield Explanation(move, "chased_knight_retreats_behind_locked_pawn",
                               ("The knight escapes a pawn attack by stepping behind its own locked e-pawn.",),
+                              lines=((move,),))
+
+
+@rule(when=locked_king_pawns)
+def challenge_advanced_b_pawn(context):
+    board = context.board
+    us = board.turn
+    for move in context.query(moves_by(chess.PAWN, from_mask=chess.BB_FILE_A, capture=False)):
+        if (abs(move.to_square - move.from_square) == 16
+                and chess.BB_PAWN_ATTACKS[us][move.to_square] & board.pieces_mask(chess.PAWN, not us)):
+            yield Explanation(move, "a_pawn_break_beside_locked_center",
+                              ("With the king pawns locked, the a-pawn challenges an advanced b-pawn.",),
                               lines=((move,),))
