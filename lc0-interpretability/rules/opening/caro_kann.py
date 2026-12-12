@@ -228,3 +228,88 @@ def offer_bishop_exchange_in_front_of_queen(context):
                                       ("The king bishop offers an exchange against the bishop outside the chain."
                                        " The queen can recapture safely on the d-file.",),
                                       lines=((move, take, back),))
+
+
+@rule(when=faces_chain)
+def clear_c_square_for_either_knight(context):
+    board = context.board
+    us = board.turn
+    start, end, flank = (chess.C3, chess.C4, chess.B5) if us else (chess.C6, chess.C5, chess.B4)
+    advance = chess.Move(start, end)
+    if (board.piece_at(start) != chess.Piece(chess.PAWN, us) or not board.is_legal(advance)
+            or board.is_capture(advance) or board.attackers_mask(not us, flank) & board.pawns & chess.BB_FILE_C):
+        return
+    child = context.child(advance)
+    for take in child.generate_legal_captures(from_mask=child.pawns & chess.BB_FILE_D, to_mask=chess.BB_SQUARES[end]):
+        after = play(child, take)
+        routes = tuple(after.generate_legal_moves(from_mask=after.knights, to_mask=chess.BB_SQUARES[start]))
+        if len(routes) >= 2:
+            yield Explanation(advance, "c_pawn_break_clears_two_knight_routes_against_advanced_chain",
+                              ("The c-pawn challenges the chain before the opposing c-pawn supports"
+                               " a b-pawn advance. After the exchange either knight can use the cleared"
+                               " square to attack the advanced e-pawn.",),
+                              lines=tuple((advance, take, route) for route in routes))
+
+
+@rule(moves=moves_by(chess.PAWN, from_mask=chess.BB_FILE_D, to_mask=chess.BB_FILE_C, target=chess.PAWN))
+def take_before_king_bishop_can_recapture(context, moves):
+    board = context.board
+    us = board.turn
+    head, bishop, block = (chess.E5, chess.F8, chess.E7) if us else (chess.E4, chess.F1, chess.E2)
+    if (board.piece_at(head) != chess.Piece(chess.PAWN, us)
+            or board.piece_at(bishop) != chess.Piece(chess.BISHOP, not us)
+            or board.piece_at(block) != chess.Piece(chess.KNIGHT, not us)):
+        return
+    for move in moves:
+        start, end = move.from_square, move.to_square
+        if (not board.attacks_mask(start) & chess.BB_SQUARES[head]
+                or chess.between(bishop, end) & board.occupied != chess.BB_SQUARES[block]):
+            continue
+        takes = context.captures_on_landing(move)
+        if not takes:
+            yield Explanation(move, "d_pawn_takes_c_pawn_while_knight_blocks_bishop_recapture",
+                              ("The d-pawn takes on the c-file while the king bishop's diagonal"
+                               " is blocked by its own knight. There is no immediate recapture.",),
+                              bindings=(("blocker", block), ("bishop", bishop)), lines=((move,),))
+        for take in takes:
+            if board.piece_type_at(take.from_square) != chess.KNIGHT:
+                continue
+            after = play(context.child(move), take)
+            for jump in after.generate_legal_moves(from_mask=after.knights, to_mask=chess.BB_SQUARES[start]):
+                targets = chess.BB_KNIGHT_ATTACKS[start] & board.pieces_mask(chess.BISHOP, not us)
+                if targets and not any(play(after, jump).generate_legal_captures(to_mask=chess.BB_SQUARES[start])):
+                    yield Explanation(move, "d_pawn_exchanges_to_clear_central_knight_attack_on_bishop",
+                                      ("The king bishop is blocked. After a knight recapture on the c-file,"
+                                       " a knight can use the vacated d-pawn square to attack the other bishop.",),
+                                      bindings=(("bishop", chess.lsb(targets)),), lines=((move, take, jump),))
+
+
+@rule(moves=moves_by(chess.QUEEN, from_mask=chess.BB_BACKRANKS & chess.BB_FILE_D, capture=False))
+def queen_pressure_around_c_pawn_break(context, moves):
+    board = context.board
+    us = board.turn
+    for attack in (us, not us):
+        defend = not attack
+        c, d, b = (chess.C4, chess.D5, chess.B7) if attack else (chess.C5, chess.D4, chess.B2)
+        if (board.piece_at(c) != chess.Piece(chess.PAWN, attack)
+                or board.piece_at(d) != chess.Piece(chess.PAWN, defend)
+                or board.piece_at(b) != chess.Piece(chess.PAWN, defend)
+                or board.is_attacked_by(defend, b)):
+            continue
+        for move in moves:
+            end = move.to_square
+            targets = context.child(move).attacks_mask(end)
+            if not targets & chess.BB_SQUARES[b] or context.captures_on_landing(move):
+                continue
+            if (attack == us and targets & chess.BB_SQUARES[c]
+                    and board.attackers_mask(us, end) & board.pawns):
+                yield Explanation(move, "queen_attacks_loose_b_pawn_and_backs_c_pawn_against_center",
+                                  ("The queen attacks the unprotected b-pawn from a pawn-covered square"
+                                   " and supports the c-pawn against the center.",),
+                                  bindings=(("target", b), ("break", c)), lines=((move,),))
+            if (defend == us and targets & chess.BB_SQUARES[d]
+                    and board.attackers_mask(attack, b) & board.queens):
+                yield Explanation(move, "queen_defends_loose_b_pawn_and_contested_d_pawn",
+                                  ("The queen covers the loose b-pawn attacked by the opposing queen"
+                                   " and keeps contact with the d-pawn under c-pawn pressure.",),
+                                  bindings=(("wing", b), ("center", d)), lines=((move,),))

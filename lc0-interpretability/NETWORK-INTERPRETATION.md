@@ -146,3 +146,36 @@ At `master-00020:48` the g5 pawn sits on both queens' diagonals. Each queen is s
 Moving White's queen from d2 to e2 drops Nxg5 from 42.6% to 6.6%. The Nxg5 minus Rbc1 margin falls from +0.696 to −0.156. Copying just the edited g5 residual after block 9 gives −0.361, compared with +0.709 for e3. Moving the queen to d1 instead also removes the diagonal defense, yet Nxg5 stays first at 17.9%. Other factors influence the ranking.
 
 To test the continuation, replay Nxg5 e6 e4 from the original position and each edit. Preserve the earlier snapshots and replace the piece planes of each new snapshot from ply 48 onward with its edited counterpart. T1 chooses ...Bf6 in the original line and ...Qxg5 with either queen edit (92.0% with Qe2 and 92.4% with Qd1). This supplies a concrete control for the legality of the defending recapture. It leaves open how much of the continuation T1 represents at the root.
+
+### Who can recapture on c2 in Carlsen–Hermansson?
+
+In `master-00021:39`, White's knight on d2 blocks the queen on f2. Black can play ...Rxc2 Rxc2 Qxc2. At `:41` Black can take either rook, and only the rook on c2 attacks Black's queen. Move the knight from d2 to f3 in the current planes, keeping the history fixed. White can now finish the exchange with Qxc2. Moving the white queen off the rank to g3 as well removes that defense.
+
+| Black capture | Original | Knight on f3 | Knight on f3 and queen on g3 |
+|---|---:|---:|---:|
+| ...Rxc2 at ply 39 | 76.4% | 14.9% | 87.3% |
+| ...Qxc2 at ply 41 | 73.8% | 0.4% | 70.1% |
+
+Run `python queen_line_probe.py` to reproduce the [interventions](queen_line_probe.py). Compare the capture with ...Rfc8 at ply 39 and ...Qxa1+ at ply 41. Each patch below starts from the original run and takes the indicated contribution from the run with the knight on f3. Entries are capture minus alternative logit margins. The two individual messages and the full head output are from block 2, head 3. The residual is taken just after that block.
+
+| Ply | Original | Knight on f3 | d2 → c2 | f2 → c2 | Head at c2 | Residual at c2 |
+|---|---:|---:|---:|---:|---:|---:|
+| 39 | +1.759 | −1.083 | +1.709 | +0.930 | +0.342 | −1.305 |
+| 41 | +1.350 | −5.313 | +1.338 | −2.799 | −5.258 | −5.624 |
+
+At ply 41 the attention weight from f2 to c2 increases from 0.046 to 0.241. Swapping this single contribution reverses the preference. With the queen on g3 in both inputs, the same patch changes the margin by less than 0.002. At ply 39 the f2 patch alone has a smaller effect. In both positions the reverse patch into the open line leaves the capture behind. The result supports a role for the queen's line to c2 without establishing that this head computes all the exchanges.
+
+The [rules](rules/material/queen_on_seventh.py) check legal recaptures and whether both a rook and queen defend the knight. The [tests](tests/test_hermansson.py) change the defenders and also move the exchange to e5 with a pawn as the blocker. At ply 40, Nc4 opens the queen's line with tempo. Both captures of the knight allow profitable queen captures. Black can instead play ...Rxf2 Nxb2 Rxb2. The rule makes no claim that Nc4 forces a win.
+
+### How much carries over through Carlsen–Hermansson?
+
+I compared the move features in the queue readout with revision `b004616`, the starting point before game 6. For each of the 1,457 plies in games 1–21, I recorded every feature emitted for a legal move, regardless of score. Positions are distinct by piece placement, turn, castling rights and legal en passant square. This ignores history for counting duplicates. The actual predictions use the game history.
+
+| New move features | Total | Seen in one position only | Seen in multiple games | Matched T1's top move in multiple games |
+|---|---:|---:|---:|---:|
+| Games 6–21 | 744 | 367 | 197 | 91 |
+| Game 21 alone, relative to `75fe4b8` | 36 | 19 | 2 | 0 |
+
+One function may emit multiple features. The [central pawn capture attacking a knight](rules/material/pawn_tempo.py) fired in 11 games and matched T1's top move in nine. The [queen-backed bishop skewer](rules/material/rook_and_queen_attack.py) introduced for Bh5 in game 11 correctly picked Bb6 in game 13 before fitting on that game. The two game 21 features seen in earlier games nominated other candidates there. A match alone does not establish that the rule makes the final prediction.
+
+For a separate check, replay each game 6–21 with the last committed version before work on that game. In order, the revisions are `b004616`, `2726535`, `190b36e`, `f43631e`, `6ec683b`, `6d4d0bb`, `17c28d0`, `8ed358f`, `c3fc28e`, `6c0190f`, `1ebdeb0`, `7576428`, `f92ac82`, `c674440`, `f62c9ef` and `75fe4b8`. Use each revision's own rules and queue readout. Count a tie with no unique prediction as a miss. Exclude positions already seen earlier in the queue, including repeats within the same game. On the remaining 1,111 positions these versions picked T1's top move 180 times, compared with 136 for the fixed starting version. They gained 57 matches and lost 13. This measures transfer within the reviewed sequence. The rule changes and readout refits both contribute.
