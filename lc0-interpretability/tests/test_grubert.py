@@ -27,3 +27,15 @@ class GrubertTests(QueueCase):
     def test_queen_checks_instead_of_immediate_pawn_recapture(self):
         self.assertFeature(replay("master-00006:32"), "d4d3", "queen_checks_and_attacks_loose_bishop",
                            {chess.H7: None, chess.G8: "k"})
+
+    def test_rook_uses_blockaded_pawn_as_support(self):
+        self.assertFeature(replay("master-00006:42"), "c1c6",
+                           "rook_attacks_queen_blockading_supporting_pawn",
+                           {chess.D5: None, chess.D4: "P"})
+
+    def test_queen_check_with_rook_followup(self):
+        board = replay("master-00006:46")
+        feature = "queen_check_enables_rook_check_on_shelter"
+        analysis = self.assertFeature(board, "f3h3", feature, {chess.C6: None, chess.C5: "R"})
+        lines = [line for match in analysis.matches if match.rule == feature for line in match.lines]
+        self.assertIn(tuple(map(chess.Move.from_uci, ("f3h3", "h7g8", "c6g6"))), lines)
