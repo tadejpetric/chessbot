@@ -96,3 +96,20 @@ The attention weight already exceeds 95% in both versions of each position. The 
 Across the first 15 master games, 876 distinct encoded inputs admit 2,760 legal double pushes. The mean weight on the skipped square at the push destination in this head is 46.91% for the 173 pushes allowing a legal en passant reply and 11.00% for the other 2,587. The difference is the largest of the heads in this sample. That association and these two interventions leave open what other moves use the same head. [The Python rule](rules/flank/advanced_g_pawn.py) explicitly checks the en passant capture, the bishop reply and possible recaptures.
 
 Reproduce the two interventions with `python en_passant_probe.py`. Add `--games 15` to repeat the attention survey.
+
+### Using a future checking square to choose a knight move
+
+In Carlsen–Johansen, `master-00016:56`, Qe8+ forces ...Bd8. At `:58` the knight move Nc5 attacks the queen on a4 and covers d7. Of Black’s 22 legal replies, 16 allow an immediate queen capture with no recapture on that square. The other six allow Qd7+ Kb8 Qxd8+ with no recapture. [The interposition rule](rules/material/forced_interposition.py) verifies the branches and [the tests](tests/test_johansen_return.py) check their coverage.
+
+The e6 pawn blocks Black’s f5 bishop from d7. Moving that pawn to e5 in the current planes drops Nc5 from 60.1% to 10.6%. At `:60` after Nc5 Qa3, the same edit drops Qd7+ from 75.5% to 0.2%. Black can now play ...Bxd7. The pawn edit also changes other captures, including fxe5 at ply 58.
+
+[Run the probe](knight_tempo_probe.py) with `python knight_tempo_probe.py`. Each patch swaps one attention contribution, leaving all other contributions in the same layer fixed. The early message is f5 to d7 in block 2, head 4. The late message is d7 to c5 in block 10, head 0. All numbers are raw logit differences.
+
+| Moves compared | Original | Pawn edited | Early patch | Late patch | Reciprocal late patch |
+|---|---:|---:|---:|---:|---:|
+| Nc5 minus Ng5 at ply 58 | +0.964 | −0.489 | +0.535 | −0.609 | +0.876 |
+| Qd7+ minus Qf8+ at ply 60 | +4.657 | −4.994 | −0.841 | | |
+
+At ply 58 the late patch changes the margin by −1.573. Repeating the comparison with the bishop on g6 instead of f5 changes it by +0.022. Moving only the black queen from a4 to a3 in both inputs reduces that effect to −0.052. Moving only the white queen from e8 to h5 reduces it to −0.030.
+
+The early message contributes to this effect. Patching the original run with just the late message produced by the early patch gives +0.683. Restoring the original late message in the early-patched run gives +0.786. The effect on Nc5 thus depends partly on information reaching d7 well before the final layer. These interventions do not establish that the network enumerates the 22 continuations.

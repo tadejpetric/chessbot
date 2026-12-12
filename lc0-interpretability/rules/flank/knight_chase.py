@@ -1,0 +1,92 @@
+"""A rook pawn supports a bishop and then chases a knight off the adjacent file."""
+
+import chess
+
+from ..core import Explanation
+from ..geometry import play
+from ..queries import EDGE_FILES, moves_by
+from ..registry import rule
+
+
+@rule(moves=moves_by(chess.PAWN, from_mask=EDGE_FILES, capture=False))
+def pawn_backs_bishop_and_threatens_knight(context, moves):
+    board = context.board
+    us = board.turn
+    knights = board.pieces_mask(chess.KNIGHT, not us)
+    for move in moves:
+        end = move.to_square
+        if abs(end - move.from_square) != 16:
+            continue
+        file = chess.BB_FILES[chess.square_file(end)]
+        forward = end + (8 if us else -8)
+        if board.piece_at(forward) or not context.child(move).attackers_mask(us, end) & board.rooks & file:
+            continue
+        supported = chess.BB_PAWN_ATTACKS[us][end] & board.pieces_mask(chess.BISHOP, us)
+        chased = chess.BB_PAWN_ATTACKS[us][forward] & knights
+        if supported and chased:
+            yield Explanation(move, "rook_pawn_backs_bishop_threatening_knight_chase",
+                              ("The rook supports a double push that guards the bishop."
+                               " The next step would attack a knight.",),
+                              bindings=(("bishop", chess.lsb(supported)), ("knight", chess.lsb(chased))),
+                              lines=((move,),))
+
+
+@rule(moves=moves_by(chess.PAWN, from_mask=EDGE_FILES, capture=False))
+def answer_edge_pawn_threat(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        end = move.to_square
+        bishops = chess.BB_PAWN_ATTACKS[us][end] & board.pieces_mask(chess.BISHOP, not us)
+        if not bishops:
+            continue
+        file = chess.BB_FILES[chess.square_file(end)]
+        knights = board.pieces_mask(chess.KNIGHT, us)
+        for bishop in chess.scan_forward(bishops):
+            for guard in chess.scan_forward(board.attackers_mask(not us, bishop) & board.pawns & file):
+                step = guard + (-8 if us else 8)
+                threatened = chess.BB_PAWN_ATTACKS[not us][step] & knights
+                if threatened and not board.piece_at(step):
+                    yield Explanation(move, "edge_pawn_chases_bishop_before_knight_is_attacked",
+                                      ("The pawn challenges the bishop before its pawn guard can advance on a knight.",),
+                                      bindings=(("bishop", bishop), ("knight", chess.lsb(threatened))), lines=((move,),))
+
+
+@rule(moves=moves_by(chess.PAWN, from_mask=EDGE_FILES, capture=False))
+def attack_knight_instead_of_retreating_bishop(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        end = move.to_square
+        attacked = chess.BB_PAWN_ATTACKS[us][end] & board.pieces_mask(chess.KNIGHT, not us)
+        bishops = board.pieces_mask(chess.BISHOP, us) & chess.BB_PAWN_ATTACKS[us][move.from_square]
+        if not attacked or not bishops:
+            continue
+        child = context.child(move)
+        for take in child.generate_legal_captures(from_mask=child.pawns, to_mask=bishops):
+            after = play(child, take)
+            for back in after.generate_legal_captures(from_mask=chess.BB_SQUARES[end], to_mask=attacked):
+                if not any(play(after, back).generate_legal_captures(to_mask=attacked)):
+                    yield Explanation(move, "edge_pawn_counterattacks_knight_when_bishop_chased",
+                                      ("The pawn leaves its bishop to attack a knight. If a pawn takes the bishop,"
+                                       " the advanced pawn takes the knight without an immediate recapture."),
+                                      lines=((move, take, back),))
+
+
+@rule(moves=moves_by(chess.KNIGHT, from_mask=chess.BB_CORNERS, capture=False))
+def escape_corner_with_knight(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        end = move.to_square
+        if context.captures_on_landing(move) or not board.attackers_mask(us, end) & board.rooks:
+            continue
+        for other in moves:
+            if other.from_square != move.from_square:
+                continue
+            for take in context.captures_on_landing(other):
+                if chess.BB_SQUARES[take.from_square] & EDGE_FILES & board.pawns:
+                    yield Explanation(move, "corner_knight_returns_to_rook_cover_avoiding_edge_pawn",
+                                      ("The knight leaves the corner under rook cover."
+                                       " The other exit allows a pawn capture.",),
+                                      lines=((move,), (other, take)))

@@ -8,6 +8,21 @@ from ..queries import moves_by
 from ..registry import rule
 
 
+def alternatives_to_pawn_capture(context, move):
+    board = context.board
+    us = board.turn
+    child = context.child(move)
+    for reply in child.generate_legal_captures(to_mask=child.queens | child.knights):
+        if child.piece_type_at(reply.to_square) == chess.QUEEN:
+            yield Explanation(move, "bishop_pawn_break_ignores_queen_attack",
+                              ("The opposing side can ignore the pawn and take the queen.",),
+                              lines=((move, reply),))
+        elif play(child, reply).attacks_mask(reply.to_square) & board.pieces_mask(chess.QUEEN, us):
+            yield Explanation(move, "bishop_pawn_break_loses_knight_with_tempo_on_queen",
+                              ("The opposing side can take a knight and attack the queen.",),
+                              lines=((move, reply),))
+
+
 @rule(moves=moves_by(chess.PAWN, capture=False))
 def pawn_break_opens_bishop_attack(context, moves):
     board = context.board
@@ -28,6 +43,7 @@ def pawn_break_opens_bishop_attack(context, moves):
                 targets = play(after, back).attacks_mask(end) & rooks
                 for rook in chess.scan_forward(targets):
                     if chess.between(rook, end) & chess.BB_SQUARES[reply.from_square]:
+                        yield from alternatives_to_pawn_capture(context, move)
                         yield Explanation(move, "pawn_break_draws_blocker_off_bishop_line_to_rook",
                                           ("Taking the pawn opens a bishop recapture with tempo on the rook.",),
                                           bindings=(("rook", rook),), lines=((move, reply, back),))
