@@ -1,0 +1,20 @@
+import chess
+
+from dataloader import replay
+from tests.queue_case import QueueCase
+
+
+class HagbergTests(QueueCase):
+    def test_knight_clearance_and_deflection(self):
+        board = replay("master-00010:33")
+        feature = "knight_check_clears_queen_ray_and_decoys_defender"
+        analysis = self.assertFeature(board, "f4h3", feature, {chess.F6: None, chess.E6: "q"})
+        self.assertFeature(board, "f4h3", feature, {chess.F3: None, chess.D2: "N"})
+        self.assertFeature(board.mirror(), "f5h6", feature)
+        line = next(m.lines[0] for m in analysis.matches if m.rule == feature)
+        self.assertEqual([m.uci() for m in line], ["f4h3", "g2h3", "f6f3"])
+
+    def test_preempt_checking_clearance(self):
+        self.assertFeature(replay("master-00010:32"), "h3h4",
+                           "pawn_evades_knight_clearance_under_knight_cover",
+                           {chess.F6: None, chess.D8: "q"})

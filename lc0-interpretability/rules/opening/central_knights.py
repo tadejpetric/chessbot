@@ -131,7 +131,7 @@ def knight_supported_center_break(context, moves):
         ahead = move.to_square + (8 if us else -8)
         if board.piece_type_at(ahead) == chess.PAWN:
             continue
-        if any(chess.BB_KNIGHT_ATTACKS[square] & support
+        if any(chess.BB_KNIGHT_ATTACKS[square] & support and not board.attackers_mask(not us, square) & board.pawns
                for square in chess.scan_forward(targets & board.pieces_mask(chess.PAWN, not us))):
             yield Explanation(move, "knight_backs_center_break",
                               ("The central advance adds a pawn attack to its supporting knight’s attack on the same pawn.",),
