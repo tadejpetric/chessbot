@@ -27,3 +27,14 @@ class JohansenTests(QueueCase):
             ("g1f3", "d1d2", "queen_steps_up_to_guard_f_pawn", {chess.D6: None, chess.D8: "q"}),
             (None, "d6f4", "queen_takes_loose_f_pawn_before_castling", {chess.C3: None, chess.D2: "B"}),
         ])
+
+    def test_rook_lift_tracks_queen_rank(self):
+        for ply, entry in [(24, chess.B5), (32, chess.B3)]:
+            board = replay(f"master-00007:{ply}")
+            feature = "rook_prepares_lift_against_queen"
+            analysis = self.assertFeature(board, "a1b1", feature, {chess.B2: "P"})
+            self.assertTrue(any(("entry", entry) in m.bindings for m in analysis.matches if m.rule == feature))
+
+    def test_trade_draws_queen_away_from_center(self):
+        self.assertFeature(replay("master-00007:42"), "c4f7", "bishop_deflects_queen_from_center",
+                           {chess.C7: None, chess.D7: "q"})
