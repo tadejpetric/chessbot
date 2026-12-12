@@ -27,3 +27,17 @@ class HagbergTests(QueueCase):
     def test_rook_blocks_check_and_hits_queen(self):
         self.assertFeature(replay("master-00010:42"), "e3g3", "rook_blocks_check_attacking_queen",
                            {chess.G5: None, chess.H5: "q"})
+
+    def test_rook_trade_with_two_recaptures(self):
+        board = replay("master-00010:55")
+        feature = "rook_offers_trade_with_bishop_and_queen_recaptures"
+        analysis = self.assertFeature(board, "d6f6", feature, {chess.E7: None, chess.E8: "q"})
+        self.assertFeature(board, "d6f6", feature, {chess.G7: None, chess.H7: "b"})
+        lines = next(m.lines for m in analysis.matches if m.rule == feature)
+        self.assertEqual({line[-1].uci() for line in lines}, {"g7f6", "e7f6"})
+        self.assertFeature(replay("master-00010:61"), "c6f6", feature,
+                           {chess.D8: None, chess.E8: "q"})
+
+    def test_rook_exchange_keeps_pawn_support(self):
+        self.assertFeature(replay("master-00010:58"), "f3f5",
+                           "rook_takes_rook_instead_of_pawn_recapture", {chess.E4: None})
