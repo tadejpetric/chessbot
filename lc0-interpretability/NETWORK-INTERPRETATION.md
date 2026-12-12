@@ -27,3 +27,16 @@ print(board.san(move), out.wdl)
 2. **Choose a donor and a control.** Change a chess condition with a small board edit, then try a comparable edit that preserves it. `edit_pieces` replaces only current piece-placement channels and keeps history and auxiliary planes fixed. Use the edited board for legality. Record changes in other tactical geometry and the possibility that synthetic placement disagrees with the history.
 3. **Localize, then intervene.** Copy a clean residual state, replace one square with the donor's vector at the same boundary, and resume with `forward_from`. Then use `experiment.edge_patch` to replace one `A × V` contribution in a specific head. This leaves the other terms fixed and does not renormalize them. Use reciprocal patches, weight-only versus value-only swaps, or restore a downstream token to check what carries the effect. [Patch implementations](suite_experiment.py) · [Worked two-edge example](SUITE.md#5-quiet-move-prepares-a-mating-square)
 4. **Read the effects.** Compare a fixed target–rival logit margin and mover win log-odds `W_logit − logaddexp(D_logit, L_logit)`. Check the individual logits before attributing a margin change to the preferred move. Label raw comparisons where an edited move is illegal. Fresh passes after actual replies measure continuation behavior. A causal message involving a future square can also carry current-board information. Keep that ambiguity explicit and distinguish a chess proof from a claim about the network's computation.
+
+## Two bishop decisions from the queue
+
+These probes use the T1 checkpoint and full PGN history. Use `dataloader.replay`, `encode(board, repeat_fen=True)` and `experiment.edit_pieces` to replace only the first 12 channels. Directly editing a python-chess board clears its move stack. Encoding that edited board alone changes history too.
+
+| Locator | Target vs rival | Edit | Target prior before → after | Logit margin before → after |
+|---|---|---|---|---|
+| master-00006:28 | Bxh7+ vs Nxd4 | black bishop g4 to c8 | 79.2% → 2.2% | +5.716 → −3.687 |
+| master-00007:56 | Bf8 vs Bxd8 | white rook f1 to d1 | 40.2% → 0.3% | +0.726 → −4.199 |
+
+In Grubert–Carlsen the pin makes Nxd4 expose the queen. Bxh7+ clears the d-file for Qxd4 after Kxh7. Copying just the edited g4 residual after block 4 into the original run flips the margin to −1.425. The final f3 patch alone cuts the margin to +1.703.
+
+In Carlsen–Johansen the threat of Qg7# after Bf8 survives the edit. The distinction is that after ...Rxf8 the reply Qxf8 is mate only with the rook on f1. Copying the edited f8 token after block 5 gives +0.372 and after block 6 gives −0.969. The final f8 patch gives −3.756, while the final e7 patch gives +0.795. No individual direct f1 to f8 attention message swap reversed the choice. This localizes an effect at the destination without establishing that the model enumerates the mating line. The separate rules in [batteries.py](rules/material/batteries.py) let us test each consequence independently.

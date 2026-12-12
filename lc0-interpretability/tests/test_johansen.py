@@ -38,3 +38,15 @@ class JohansenTests(QueueCase):
     def test_trade_draws_queen_away_from_center(self):
         self.assertFeature(replay("master-00007:42"), "c4f7", "bishop_deflects_queen_from_center",
                            {chess.C7: None, chess.D7: "q"})
+
+    def test_rook_behind_queen_makes_the_recapture_mate(self):
+        board = replay("master-00007:56")
+        feature = "bishop_lures_rook_into_queen_mate"
+        analysis = self.assertFeature(board, "e7f8", feature, {chess.F1: None, chess.D1: "R"})
+        witness = next(match.lines[0] for match in analysis.matches if match.rule == feature)
+        self.assertEqual(board.variation_san(witness), "29. Bf8 Rxf8 30. Qxf8#")
+
+    def test_countercheck_under_mate_threat(self):
+        self.assertFeature(replay("master-00007:57"), "a6f1",
+                           "queen_takes_rook_with_check_under_mate_threat",
+                           {chess.F8: None, chess.E7: "B"})
