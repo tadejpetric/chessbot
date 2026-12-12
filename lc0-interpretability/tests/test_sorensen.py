@@ -54,3 +54,25 @@ class SorensenTests(QueueCase):
                 analysis = self.assertFeature(board, "b2d3", feature, control)
                 lines = [line for match in analysis.matches if match.rule == feature for line in match.lines]
                 self.assertIn(tuple(map(chess.Move.from_uci, ["b2d3", "b5d3", recapture])), lines)
+
+    def test_same_board_after_short_cycle(self):
+        from predictor import Features, load_readout
+        from rules import analyze
+        from pathlib import Path
+
+        first = replay("master-00008:87")
+        repeated = replay("master-00008:91")
+        self.assertEqual(first.board_fen(), repeated.board_fen())
+        feature = "resumes_recent_cycle"
+        self.assertFeature(repeated, "b5a4", feature)
+        model = load_readout(Path(__file__).resolve().parents[1] / "results" / "queue-readout.json")
+        for board, expected in [(first, "h7h5"), (repeated, "b5a4"), (repeated.copy(stack=False), "h7h5")]:
+            analysis = analyze(board)
+            features = Features.from_analysis(analysis)
+            self.assertEqual(feature in features.moves.get("b5a4", {}), expected == "b5a4")
+            prediction = model.predict((m.uci() for m in analysis.moves), features)
+            self.assertEqual(prediction.best_move, expected)
+
+    def test_check_uncovers_bishop_attack(self):
+        self.assertFeature(replay("master-00008:98"), "c5c6", "checking_passer_uncovers_bishop_attack",
+                           {chess.F2: None, chess.H4: "b"})

@@ -40,3 +40,16 @@ These probes use the T1 checkpoint and full PGN history. Use `dataloader.replay`
 In Grubert–Carlsen the pin makes Nxd4 expose the queen. Bxh7+ clears the d-file for Qxd4 after Kxh7. Copying just the edited g4 residual after block 4 into the original run flips the margin to −1.425. The final f3 patch alone cuts the margin to +1.703.
 
 In Carlsen–Johansen the threat of Qg7# after Bf8 survives the edit. The distinction is that after ...Rxf8 the reply Qxf8 is mate only with the rook on f1. Copying the edited f8 token after block 5 gives +0.372 and after block 6 gives −0.969. The final f8 patch gives −3.756, while the final e7 patch gives +0.795. No individual direct f1 to f8 attention message swap reversed the choice. This localizes an effect at the destination without establishing that the model enumerates the mating line. The separate rules in [batteries.py](rules/material/batteries.py) let us test each consequence independently.
+
+### Repeating the bishop chase
+
+At `master-00008:87` and `:91` the same side faces the same board after the cycle ...Ba4 Rc4 Bb5 Rc2. The T1 policy changes from 9.25% for ...Ba4 (fourth, behind ...h5 at 25.24%) to 70.15% (first). The following interventions all start with the ply 91 encoding. They retain the same legal moves.
+
+| Intervention on the input planes | ...Ba4 prior |
+|---|---:|
+| Clear the current repetition flag, column 12 | 58.14% |
+| Copy only auxiliary columns 104 onward from ply 87 | 70.38% |
+| Copy the most recent three past snapshots, columns 13 through 51, from ply 87 | 9.83% |
+| Copy all seven past snapshots, columns 13 through 103, from ply 87 | 10.69% |
+
+Replacing the past snapshots restores ...h5 to first place. The flag contributes, but recent piece placements also affect the ranking. [The cycle rule](rules/repetition.py) uses a repeated board and the preceding moves to propose the start of the same legal cycle. It does not claim that LC0 always seeks repetition.
