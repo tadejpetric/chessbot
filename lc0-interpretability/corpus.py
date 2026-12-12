@@ -15,6 +15,7 @@ from tempfile import NamedTemporaryFile
 import chess
 import chess.pgn
 
+from dataloader import parse_locator
 from position import GAME_ID, PLY
 from predictor import Features, Prediction, Readout, probabilities, rule_version
 from rules import analyze
@@ -291,11 +292,24 @@ def positive_int(string):
     return value
 
 
-def parse_locator(string):
-    game, _, ply = string.rpartition(":")
-    if not game or not ply.isascii() or not ply.isdecimal():
-        raise argparse.ArgumentTypeError("expected DatasetId:ply with a nonnegative ply")
-    return game, int(ply)
+def locator_file(filename):
+    """Read explicit queue positions, one DatasetId:ply per line."""
+    result = []
+    try:
+        stream = Path(filename).open()
+    except OSError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+    with stream as source:
+        for number, line in enumerate(source, 1):
+            entry = line.partition("#")[0].strip()
+            if entry:
+                try:
+                    result.append(parse_locator(entry))
+                except argparse.ArgumentTypeError as error:
+                    raise argparse.ArgumentTypeError(f"{filename}:{number}: {error}") from error
+    if not result:
+        raise argparse.ArgumentTypeError(f"No locators in {filename}")
+    return result
 
 
 def main():
@@ -311,6 +325,8 @@ def main():
     gather.add_argument("--limit-games", type=positive_int)
     gather.add_argument("--locator", action="append", type=parse_locator, metavar="DATASET_ID:PLY",
                         help="collect exactly this queue position from --pgn (repeatable)")
+    gather.add_argument("--locator-file", type=locator_file, metavar="PATH",
+                        help="read additional --locator entries from a text file")
     gather.add_argument("--for-fit", action="store_true",
                         help="include the explicitly located games in this database's training split")
     fit = sub.add_parser("fit")
@@ -330,13 +346,14 @@ def main():
         from network import WEIGHTS
         weights = args.weights or WEIGHTS
         locators = None
-        if args.for_fit and not args.locator:
-            parser.error("--for-fit requires explicit --locator arguments")
-        if args.locator:
+        requested = (args.locator or []) + (args.locator_file or [])
+        if args.for_fit and not requested:
+            parser.error("--for-fit requires --locator or --locator-file")
+        if requested:
             if args.pgn is None or args.limit_games is not None or args.stride != 1:
-                parser.error("--locator requires --pgn and cannot be combined with --limit-games or a larger --stride")
+                parser.error("explicit locators require --pgn and cannot be combined with --limit-games or a larger --stride")
             locators = {}
-            for game, ply in args.locator:
+            for game, ply in requested:
                 locators.setdefault(game, set()).add(ply)
     with closing(open_store(args.db, weights)) as db:
         if args.command == "collect":
@@ -352,11 +369,15 @@ def main():
             db.execute("BEGIN")  # All epochs and provenance share the same read snapshot.
             base = baseline(db, version)
             model = Readout(**asdict(base))
+            # Ranking already needs the full queue in memory. Reuse it across
+            # epochs while keeping ordinary corpus fits streaming.
+            queue = list(examples(db, "train", version)) if args.prioritize_moves else None
             for epoch in range(args.epochs):
-                for target, features, _, _, _ in examples(db, "train", version):
+                training = queue if queue is not None else examples(db, "train", version)
+                for target, features, _, _, _ in training:
                     model.update(target, features, 0.3 / math.sqrt(1 + epoch))
-            if args.prioritize_moves:
-                prioritize_moves(model, list(examples(db, "train", version)))
+            if queue is not None:
+                prioritize_moves(model, queue)
             save_model(args.model, dict(schema=1, teacher=json.loads(identity), rules=version,
                                         epochs=args.epochs, prioritize_moves=args.prioritize_moves,
                                         training=training_snapshot(db, version),

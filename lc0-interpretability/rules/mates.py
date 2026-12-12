@@ -4,9 +4,12 @@ import chess
 
 from .core import Explanation, Strength
 from .geometry import mating_checks, play, replies_with_mates
+from .queries import has_heavy_piece, moves_by
+from .registry import rule
 
 
 # Tested-by: test_reasoning.MechanicsTests.test_back_rank_mate_checks_flight_squares
+@rule()
 def immediate_mates(context):
     board = context.board
     king = board.king(not board.turn)
@@ -28,7 +31,8 @@ def immediate_mates(context):
         yield Explanation(move, "back_rank_mate" if back_rank else "immediate_mate", (fact,), ((move,),), Strength.MATE)
 
 
-def pawn_backed_bishop_check_with_mate_branch(context):
+@rule(moves=moves_by(chess.BISHOP, check=True))
+def pawn_backed_bishop_check_with_mate_branch(context, moves):
     board = context.board
     color = board.turn
     bishops = board.pieces_mask(chess.BISHOP, color)
@@ -37,9 +41,7 @@ def pawn_backed_bishop_check_with_mate_branch(context):
     king = board.king(not color)
     if king is None or not all((bishops, pawns, rooks)):
         return
-    for move in board.generate_legal_moves(from_mask=bishops):
-        if move not in context.checking_moves:
-            continue
+    for move in moves:
         child = context.child(move)
         target = chess.BB_SQUARES[move.to_square]
         recaptures = []
@@ -63,6 +65,7 @@ def pawn_backed_bishop_check_with_mate_branch(context):
                 )
 
 
+@rule()
 def rook_checks_forcing_king_back(context):
     board = context.board
     color = board.turn
@@ -88,7 +91,7 @@ def rook_checks_forcing_king_back(context):
             )
 
 
-# Tested-by: test_reasoning.MechanicsTests.test_quiet_mate_threat_is_verified_against_all_defenses
+@rule()
 def rook_checks_uncastled_king_on_open_file(context):
     board = context.board
     color = board.turn
@@ -109,6 +112,8 @@ def rook_checks_uncastled_king_on_open_file(context):
             )
 
 
+# Tested-by: test_reasoning.MechanicsTests.test_quiet_mate_threat_is_verified_against_all_defenses
+@rule(when=has_heavy_piece)
 def quiet_mate_threats(context):
     board = context.board
     if board.is_check():
@@ -129,7 +134,7 @@ def quiet_mate_threats(context):
             bindings=(("landing", move.to_square), ("mate_destination", threat.to_square)),
         )
         if (board.piece_type_at(move.from_square) == chess.QUEEN
-                and not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square]))):
+                and not context.captures_on_landing(move)):
             after_mate = play(passed, threat)
             for bishop in chess.scan_forward(after_mate.attackers_mask(board.turn, threat.to_square) & bishops):
                 yield Explanation(
@@ -160,6 +165,7 @@ def quiet_mate_threats(context):
 
 
 # Tested-by: test_reasoning.MechanicsTests.test_sacrifice_requires_a_working_follow_up_through_the_file
+@rule(when=has_heavy_piece)
 def sacrifices_for_mate(context):
     board = context.board
     heavy_pieces = board.pieces(chess.ROOK, board.turn) | board.pieces(chess.QUEEN, board.turn)

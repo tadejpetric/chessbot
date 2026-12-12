@@ -53,6 +53,14 @@ class Context:
         return tuple(self.board.legal_moves)
 
     @cached_property
+    def moves_by_piece(self):
+        groups = {}
+        for move in self.legal_moves:
+            piece = self.board.piece_type_at(move.from_square)
+            groups.setdefault(piece, []).append(move)
+        return {piece: tuple(moves) for piece, moves in groups.items()}
+
+    @cached_property
     def checking_moves(self):
         return frozenset(move for move in self.legal_moves if self.board.gives_check(move))
 
@@ -62,8 +70,16 @@ class Context:
             self._cache[key] = function(self, *args)
         return self._cache[key]
 
+    def captures_on_landing(self, move):
+        """Legal replies capturing on the destination, excluding en passant elsewhere."""
+        return self.query(_captures_on_landing, move)
+
     def child(self, move):
         return self.query(_child_board, move)
+
+
+def _captures_on_landing(context, move):
+    return tuple(context.child(move).generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square]))
 
 
 def _child_board(context, move):
@@ -107,7 +123,7 @@ Rule = Callable[[Context], Iterable[Explanation]]
 class When:
     """Dispatch an entire family only when its shared prerequisite holds."""
 
-    condition: Callable[[Context], bool]
+    condition: Callable[[Context], object]
     rules: tuple[Rule, ...]
 
     def __call__(self, context):

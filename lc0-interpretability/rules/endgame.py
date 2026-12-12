@@ -4,9 +4,8 @@ import chess
 
 from .core import Explanation
 from .geometry import play
-
-
-CENTER = chess.BB_D4 | chess.BB_E4 | chess.BB_D5 | chess.BB_E5
+from .queries import CENTER, moves_by
+from .registry import rule
 
 
 def opposed_rook_file(board):
@@ -25,6 +24,7 @@ def distance_to_center(square):
     return min(abs(file - 3), abs(file - 4)) + min(abs(rank - 3), abs(rank - 4))
 
 
+@rule()
 def king_approaches_center_in_minor_piece_endgame(context):
     board = context.board
     if board.queens or board.rooks or not board.pawns:
@@ -49,6 +49,7 @@ def king_approaches_center_in_minor_piece_endgame(context):
             )
 
 
+@rule()
 def king_approaches_center_with_rooks_opposed(context):
     board = context.board
     file = opposed_rook_file(board)
@@ -71,6 +72,7 @@ def king_approaches_center_with_rooks_opposed(context):
             )
 
 
+@rule()
 def pawn_blocks_bishop_line_to_shelter(context):
     board = context.board
     color = board.turn
@@ -96,7 +98,8 @@ def pawn_blocks_bishop_line_to_shelter(context):
                     )
 
 
-def pawn_backs_advance_under_pawn_pressure(context):
+@rule(moves=moves_by(chess.PAWN))
+def pawn_backs_advance_under_pawn_pressure(context, moves):
     board = context.board
     if not opposed_rook_file(board):
         return
@@ -104,7 +107,7 @@ def pawn_backs_advance_under_pawn_pressure(context):
     step = 8 if color else -8
     pawns = board.pieces_mask(chess.PAWN, color)
     enemy_pawns = board.pieces_mask(chess.PAWN, not color)
-    for move in board.generate_legal_moves(from_mask=pawns):
+    for move in moves:
         if move.to_square - move.from_square != 2 * step or board.is_capture(move):
             continue
         covered = chess.BB_PAWN_ATTACKS[color][move.to_square] & CENTER & ~board.occupied
@@ -131,6 +134,7 @@ def pawn_backs_advance_under_pawn_pressure(context):
                     )
 
 
+@rule()
 def bishop_retreat_keeps_rook_and_pawn_recaptures(context):
     board = context.board
     color = board.turn
@@ -162,6 +166,7 @@ def bishop_retreat_keeps_rook_and_pawn_recaptures(context):
                 )
 
 
+@rule()
 def bishop_and_pawn_exchanges(context):
     board = context.board
     color = board.turn
@@ -195,7 +200,7 @@ def bishop_and_pawn_exchanges(context):
                     lines=((advance,),),
                 )
     for move in board.generate_legal_captures(from_mask=bishops, to_mask=enemy_pawns & CENTER):
-        if not any(context.child(move).generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+        if not context.captures_on_landing(move):
             yield Explanation(
                 move, "bishop_takes_unprotected_central_pawn",
                 ("The bishop can take the central pawn with no immediate recapture.",),
@@ -204,6 +209,7 @@ def bishop_and_pawn_exchanges(context):
             )
 
 
+@rule()
 def queenside_pawns_contest_flank_break(context):
     board = context.board
     color = board.turn
@@ -249,21 +255,22 @@ def queenside_pawns_contest_flank_break(context):
                 )
 
 
-def attacked_pawn_advances_under_pawn_cover(context):
+@rule(moves=moves_by(chess.PAWN))
+def attacked_pawn_advances_under_pawn_cover(context, moves):
     board = context.board
     color = board.turn
     if board.rooks or board.queens or board.knights:
         return
     pawns = board.pieces_mask(chess.PAWN, color)
     bishops = board.pieces_mask(chess.BISHOP, not color)
-    for move in board.generate_legal_moves(from_mask=pawns):
+    for move in moves:
         if move.to_square - move.from_square != (8 if color else -8):
             continue
         if not board.attackers_mask(not color, move.from_square) & bishops:
             continue
         child = context.child(move)
         defenders = child.attackers_mask(color, move.to_square) & pawns
-        if defenders and not any(child.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square])):
+        if defenders and not context.captures_on_landing(move):
             yield Explanation(
                 move, "attacked_pawn_advances_under_pawn_cover",
                 ("The pawn steps off the opposing bishop's diagonal and stays under friendly pawn cover.",),

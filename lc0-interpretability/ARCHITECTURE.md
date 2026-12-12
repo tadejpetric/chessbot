@@ -1,8 +1,12 @@
 # How the symbolic Lc0 model works
 
-The unit of extension is a Python rule that produces evidence. A rule can describe a partial motif, refute a candidate, prove a consequence against every legal defense, or measure a property of the whole position. All matches are available to both the proof selector and the numerical predictor. Case identities, PGN prefixes and experimental square edits live in the research and evaluation code. [Rule registry](rules/__init__.py) · [Contributor guide](CODEBASE.md)
+The unit of extension is a Python rule that produces evidence. A rule can describe a partial motif, refute a candidate, prove a consequence against every legal defense, or measure a property of the whole position. All matches are available to both the proof selector and the numerical predictor. Case identities, PGN prefixes and experimental square edits live in the research and evaluation code. [Rule registry](rules/registry.py) · [Adding a strategy](CODEBASE.md#add-a-strategy)
 
 ## Rule evaluation
+
+At import, the [registry](rules/registry.py) scans the rules package in sorted module order and collects decorated functions in definition order. Helpers and imported aliases do not register. Equal prerequisites form a single `When` group in order of first appearance. The default registry uses this deterministic order to select the displayed witness for equally strong proofs of one move. Distinct moves at that strength remain ambiguous. Rules depend on explicit chess queries, so they can be run in isolation.
+
+[Move selectors](rules/queries.py) partition the legal moves by moving piece, then filter by masks, captures, targets and checks. A selector is shared among rules with the same arguments. Empty selections skip the entire group. A custom query can identify a more specific class of moves or gate an expensive family. An unguarded rule runs on every board. Prefer shared prerequisites when adding many narrow variations of a motif.
 
 `analyze(board)` evaluates the registry once against a position with its played history. Each rule receives the same `Context`. Legal candidates, checking moves, child boards and explicitly cached queries are shared for the lifetime of that evaluation. `When` groups rules under a shared prerequisite. Families can nest and import other Python predicates. New strategies can use conditional logic, relative geometry and multi-ply legal continuations directly. A cache entry belongs to a single root, so positions with identical placement and different histories cannot share history-sensitive facts. [Runtime](rules/core.py)
 

@@ -4,6 +4,8 @@ import chess
 
 from .core import Explanation, Strength
 from .geometry import Branch, Proof, mating_checks, play
+from .queries import has_heavy_piece
+from .registry import rule
 
 
 def checking_captures(context):
@@ -43,6 +45,7 @@ def proofs(context):
                 yield Proof(move, bishops[0], queens[0], tuple(branches))
 
 
+@rule(when=has_heavy_piece)
 def matches(context):
     for move in context.query(checking_captures):
         rook_checks, bishops, queens = context.query(geometry, move)

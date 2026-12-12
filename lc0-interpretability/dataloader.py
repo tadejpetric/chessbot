@@ -3,7 +3,6 @@
 import argparse
 import csv
 from datetime import date
-import fcntl
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -35,12 +34,15 @@ def build():
         QUEUE.hardlink_to(output.name)
 
 
-def positions(rows):
-    wanted = {}
-    for row in rows:
-        game_id, _ = row["locator"].split(":")
-        wanted.setdefault(row["filename"], {})[game_id] = None
+def parse_locator(string):
+    game, _, ply = string.rpartition(":")
+    if not game or not ply.isascii() or not ply.isdecimal():
+        raise argparse.ArgumentTypeError("expected DatasetId:ply with a nonnegative ply")
+    return game, int(ply)
 
+
+def load_games(wanted):
+    """Fill filename -> game ID -> (starting FEN, UCI moves) in one scan per PGN."""
     for filename, games in wanted.items():
         missing = set(games)
         with (DATASET / filename).open(encoding="utf-8-sig") as source:
@@ -59,6 +61,32 @@ def positions(rows):
                     moves = [move.uci() for move in game.mainline_moves()]
                     games[game_id] = start, moves
                     missing.remove(game_id)
+
+
+def replay(locator):
+    """Reconstruct the position before the played move, retaining its history."""
+    game_id, ply = parse_locator(locator)
+    filename = game_id.partition("-")[0] + "-games.pgn"
+    if filename not in PGNS:
+        raise ValueError(f"Unknown dataset for {game_id}")
+    games = {game_id: None}
+    load_games({filename: games})
+    start, moves = games[game_id]
+    if ply >= len(moves):
+        raise ValueError(f"No played move at {locator}")
+    board = chess.Board(start)
+    for move in moves[:ply]:
+        board.push_uci(move)
+    return board
+
+
+def positions(rows):
+    wanted = {}
+    for row in rows:
+        game_id, _ = row["locator"].split(":")
+        wanted.setdefault(row["filename"], {})[game_id] = None
+
+    load_games(wanted)
 
     for row in rows:
         game_id, ply = row["locator"].split(":")
@@ -84,6 +112,8 @@ def next_moves(count):
 
 
 def mark(locators):
+    import fcntl
+
     remaining = set(locators)
     today = date.today().isoformat()
     # Lock across the read and replacement so concurrent agents keep each other's updates.

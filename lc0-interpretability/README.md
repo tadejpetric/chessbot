@@ -2,7 +2,7 @@
 
 The project now includes [six additional positions](SUITE.md), with paired board edits, activation sweeps, and tactical regression tests. This report covers the original Morphy position.
 
-The migrated Python rule engine exposes composable chess evidence, a proof chooser and a fitted checkpoint predictor. For adding strategies and evaluating games, see the [contributor guide](CODEBASE.md), [architecture](ARCHITECTURE.md) and [network interpretation guide](NETWORK-INTERPRETATION.md).
+The migrated Python rule engine exposes composable chess evidence, a proof chooser and a fitted checkpoint predictor. For adding strategies and evaluating games, see the [guide to adding a rule](CODEBASE.md#add-a-strategy), [architecture](ARCHITECTURE.md) and [network interpretation guide](NETWORK-INTERPRETATION.md).
 
 Paul Morphy–Alonzo Morphy, New Orleans, 1849. White to move before move 20 after `19...Qc4`. The workspace dataset identifies this position as `master-13302`, ply 38. The game continued `20.Rxf7+ Kg8 21.Rf8#`. The experiment replays all 38 plies from the dataset PGN. [Dataset game](../datasets/lc0-positions/master-games.pgn#L284779) · [Position table](../datasets/lc0-positions/positions.tsv)
 

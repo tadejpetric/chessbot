@@ -8,45 +8,97 @@ The workspace uses `.git-local` for repository metadata because its standard `.g
 
 ## Add a strategy
 
-1. Replay the sample with its history. Inspect the root policy, root WDL, candidate rivals and plausible replies. Record the dataset ID, ply, checkpoint and a control that changes the proposed chess relation. The experiment runner accepts a target that differs from the played move or the model winner. Set a case's `rule=None` to investigate an unproved target. Set `expect_target_policy=True` or name an expected proof for regression fixtures. [Case specifications](suite_cases.py) · [Probe workflow](NETWORK-INTERPRETATION.md)
-2. Add a function to the relevant module in `rules/` or create a sibling module. Its signature is `rule(context) -> Iterable[Explanation]`. Bind chess roles dynamically. Emit each reusable fact as soon as its conditions hold, including facts about inferior moves. Assign a proof strength only after verifying the claimed consequence. Every witness line starts at the input board and can be replayed there. Refutations can start with the rejected alternative. A hypothetical pass can explain a threat in prose while actual defenses supply legal witness lines.
-3. Register the function or a family of functions in `rules/__init__.py`. The registry can group a whole family under `When(condition, rules)`. Put reusable dependencies in ordinary functions called through `context.query(function, *hashable_args)`. Return immutable reusable values such as tuples from cached queries. Treat the input and `context.child(move)` as read-only. For deeper history-sensitive lines, copy the child with its stack. The stackless `geometry.play` helper is for purely tactical exploration.
-4. Add a test of the feature, a counterexample, and any claimed proof lines. Include the case provenance and what the control changes. Exercise color reflection where the relation is symmetric. Keep position-specific squares, histories and dataset IDs in fixtures or evidence reports. Future endgame probes can emit tagged tablebase facts under the applicable probe conditions.
-5. Refit and compare validation errors using cached labels. Inspect counterexamples by game and ply, and test a causal explanation with the instrumented network. The stable feature ID is the join between runtime matches, coefficients and recorded experimental evidence.
+### Replay a position
 
-A caller can inspect the concrete square bindings and every matching rule independently of the chooser.
+Use the locator from `python dataloader.py next`. The ply counts played moves from the PGN's starting board. Inspect the root policy, WDL, rivals and plausible replies. Keep the locator, checkpoint, and a control that changes the proposed chess relation in the research notes. [Case specifications](suite_cases.py) · [Probe workflow](NETWORK-INTERPRETATION.md)
+
+```sh
+python reasoning.py --locator master-00001:2 --model results/queue-readout.json
+python reasoning.py --locator master-00001:2 --evidence
+```
+
+The second command works during development, even after edits invalidate the fitted weights. It lists all matching features, bindings and witness lines. Search for a feature ID with `rg -F flank_pawn_contests_center rules`. One function can emit several IDs.
+
+### Write the rule
+
+Choose a nearby motif in [opening](rules/opening/), [material](rules/material/), [defense](rules/defense/), [flank](rules/flank/), [mates](rules/mates.py) or [endgame](rules/endgame.py). A new Python module in any of these packages is discovered on import. Include an `__init__.py` in a new subpackage. Decorate each rule in its own module. Leave helpers undecorated. No central list or predictor edits are needed.
+
+Here is the existing [knight capture with tempo](rules/material/knight_captures.py) pattern in a shortened form. The selector supplies only legal knight moves onto enemy pawns. A rule can check further relations, follow replies, or compare alternatives in ordinary Python.
 
 ```python
-from position import case_board
-from rules import analyze
+import chess
 
-board = case_board()
-analysis = analyze(board)
-for match in analysis.matches:
-    if match.move == board.parse_san("Rxf7+"):
-        print(match.rule, match.bindings, match.lines)
+from ..core import Explanation
+from ..queries import moves_by
+from ..registry import rule
+
+
+@rule(moves=moves_by(chess.KNIGHT, target=chess.PAWN))
+def knight_takes_pawn_with_tempo_against_rook(context, moves):
+    board = context.board
+    rooks = board.pieces_mask(chess.ROOK, not board.turn)
+    for move in moves:
+        attacked = chess.BB_KNIGHT_ATTACKS[move.to_square] & rooks
+        if attacked and not context.captures_on_landing(move):
+            yield Explanation(
+                move, "knight_takes_pawn_with_tempo_against_rook",
+                ("The knight wins a pawn and attacks a rook.",),
+                bindings=(("knight", move.to_square), ("opposing_rook", chess.lsb(attacked))),
+                lines=((move,),),
+            )
 ```
+
+| Declaration | Function arguments | When it runs |
+|---|---|---|
+| `@rule()` | `context` | Every position, including those with no legal moves |
+| `@rule(when=in_check)` | `context` | The shared query returns a truthy value |
+| `@rule(moves=moves_by(chess.BISHOP, check=True))` | `context, moves` | At least one move passes the selector |
+
+- Reuse [queries](rules/queries.py) for common relations. A custom move query takes a context and returns a tuple. `moves_by` accepts a moving piece type, source and destination bitboards, capture and check flags, and an enemy destination piece type. En passant passes `capture=True` and lands on an empty square. `captures_on_landing` checks only replies onto the destination.
+- A stable feature ID connects evidence, coefficients and experiments. Bind roles dynamically and keep dataset identities in fixtures. Emit partial facts and evidence against alternatives even when a proof fails. Use `move=None` for a position feature and a separate ID for a numeric magnitude. Reserve proof strengths for verified consequences. Every witness line must be legal from the root, including lines starting with a rival move.
+- Share repeated work through `context.query(function, *hashable_args)`. Materialize reusable results such as tuples before caching. Treat cached objects and boards as read-only. `context.child(move)` preserves history. Use `geometry.play` for stackless tactical lines.
+
+### Test and refit
+
+Run a single rule in isolation with `analyze(board, rules=(my_rule,))`. Test its registration and a control against the full registry with [QueueCase](tests/queue_case.py). This example moves the defending knight off f6 and checks that the feature disappears. The helper also replays witnesses. For a symmetric motif, test the mirrored board as well.
+
+```python
+import chess
+
+from dataloader import replay
+from tests.queue_case import QueueCase
+
+
+class CenterTests(QueueCase):
+    def test_defender(self):
+        self.assertFeature(replay("master-00001:2"), "c2c4", "flank_pawn_contests_center",
+                           {chess.F6: None, chess.H6: "n"})
+```
+
+Save new tests under `tests/test_*.py`. Run `python -m unittest tests.test_workflow` for the working example. For a sequence of fitted choices use [assertQueueLine](tests/test_brameld.py). It follows the moves actually played, even when the predicted moves differ.
+
+Any Python change under `rules/` or to `predictor.py` changes the model revision. [Refit both readouts](#evaluate-games) and run `python -m unittest discover`. Teacher labels survive rule changes. Check validation results on separate games and use a matched intervention to investigate the network mechanism.
 
 | Existing family | Source | Evidence |
 |---|---|---|
 | Rook capture opening a bishop check | [rook_bishop.py](rules/rook_bishop.py) | [Morphy study](README.md) |
 | Immediate mate, quiet threat and checking sacrifice | [mates.py](rules/mates.py) | [Suite](SUITE.md) |
-| Check evasions and refutations | [defense.py](rules/defense.py) | [Suite](SUITE.md) |
-| Royal fork and pinned recapturers | [material.py](rules/material.py) | [Suite](SUITE.md) |
-| Supported central pawn advance that frees a bishop | [opening.py](rules/opening.py) | [First queue sample](#first-queue-sample) |
-| Flank pawn contests an opposing central advance | [opening.py](rules/opening.py) | [After 1.d4 Nf6](#after-1d4-nf6) |
-| Flank pawn challenges an occupied center | [opening.py](rules/opening.py) | [After the central pawns meet](#after-the-central-pawns-meet) |
-| Pawn reinforces an attacked center | [opening.py](rules/opening.py) | [Reinforcing d5 and attacking the bishop](#reinforcing-d5-and-attacking-the-bishop) |
-| Knight covers a bishop retreat | [material.py](rules/material.py) | [Reinforcing d5 and attacking the bishop](#reinforcing-d5-and-attacking-the-bishop) |
-| Bishop exchange, safe capture, development, and castling | [material.py](rules/material.py) · [opening.py](rules/opening.py) | [Bishop exchange and castling](#bishop-exchange-and-castling) |
-| Fianchetto, central pawn break, and rook deployment | [opening.py](rules/opening.py) · [mates.py](rules/mates.py) | [After both sides castle](#after-both-sides-castle) |
-| Relative pin and the central pawn exchange | [material.py](rules/material.py) · [opening.py](rules/opening.py) | [The center opens](#the-center-opens) |
-| Recapture geometry, queen retreats, and rook exchanges | [material.py](rules/material.py) · [opening.py](rules/opening.py) | [Exchanges on the d-file](#exchanges-on-the-d-file) |
-| Restricting a knight and trading the last bishops | [opening.py](rules/opening.py) · [material.py](rules/material.py) | [The final exchanges](#the-final-exchanges) |
+| Check evasions and refutations | [check_evasions.py](rules/defense/check_evasions.py) | [Suite](SUITE.md) |
+| Royal fork and pinned recapturers | [proofs.py](rules/material/proofs.py) | [Suite](SUITE.md) |
+| Supported central pawn advance that frees a bishop | [center_advances.py](rules/opening/center_advances.py) | [First queue sample](#first-queue-sample) |
+| Flank pawn contests an opposing central advance | [center_breaks.py](rules/opening/center_breaks.py) | [After 1.d4 Nf6](#after-1d4-nf6) |
+| Flank pawn challenges an occupied center | [center_breaks.py](rules/opening/center_breaks.py) | [After the central pawns meet](#after-the-central-pawns-meet) |
+| Pawn reinforces an attacked center | [center_support.py](rules/opening/center_support.py) | [Reinforcing d5 and attacking the bishop](#reinforcing-d5-and-attacking-the-bishop) |
+| Knight covers a bishop retreat | [bishop_retreats.py](rules/material/bishop_retreats.py) | [Reinforcing d5 and attacking the bishop](#reinforcing-d5-and-attacking-the-bishop) |
+| Bishop exchange, safe capture, development, and castling | [material](rules/material/) · [opening](rules/opening/) | [Bishop exchange and castling](#bishop-exchange-and-castling) |
+| Fianchetto, central pawn break, and rook deployment | [opening](rules/opening/) · [mates.py](rules/mates.py) | [After both sides castle](#after-both-sides-castle) |
+| Relative pin and the central pawn exchange | [material](rules/material/) · [opening](rules/opening/) | [The center opens](#the-center-opens) |
+| Recapture geometry, queen retreats, and rook exchanges | [material](rules/material/) · [opening](rules/opening/) | [Exchanges on the d-file](#exchanges-on-the-d-file) |
+| Restricting a knight and trading the last bishops | [opening](rules/opening/) · [material](rules/material/) | [The final exchanges](#the-final-exchanges) |
 | King activity in the minor-piece endgame | [endgame.py](rules/endgame.py) | [King activity](#king-activity) |
-| Central pawn contact and pawn attacks on knights | [opening.py](rules/opening.py) | [Carlsen–Brameld opening](#carlsenbrameld-opening) |
-| Bishop pins, pawn-supported development, and bishop retreats | [opening.py](rules/opening.py) · [material.py](rules/material.py) | [Carlsen–Brameld development](#carlsenbrameld-development) |
-| Central reinforcement and queenside pawn expansion | [opening.py](rules/opening.py) · [flank.py](rules/flank.py) · [material.py](rules/material.py) | [Carlsen–Brameld queenside play](#carlsenbrameld-queenside-play) |
+| Central pawn contact and pawn attacks on knights | [opening](rules/opening/) | [Carlsen–Brameld opening](#carlsenbrameld-opening) |
+| Bishop pins, pawn-supported development, and bishop retreats | [opening](rules/opening/) · [material](rules/material/) | [Carlsen–Brameld development](#carlsenbrameld-development) |
+| Central reinforcement and queenside pawn expansion | [opening](rules/opening/) · [flank](rules/flank/) · [material](rules/material/) | [Carlsen–Brameld queenside play](#carlsenbrameld-queenside-play) |
 
 ## First queue sample
 
@@ -685,7 +737,7 @@ Run these commands from this directory after installing the [project dependencie
 
 Use LC0's top move as a guide. A Python choice that trails by only a few percentage points is generally close enough when its chess reasoning holds up. Use judgment about near-ties and focus new rules on clear tactical or strategic misses. Keep regression tests for important behavior and verifiable continuations.
 
-For just the next move, pass `--best-move` with a FEN or a sequence of UCI moves. It uses the bundled queue readout by default and prints just the chosen UCI move. When there is no unique top move, it prints nothing and exits with status 1. Python callers can use `choose_move(board, readout=load_readout("results/queue-readout.json"))` from `reasoning` and `predictor`, respectively.
+For just the next move, pass `--best-move` with a FEN, dataset locator or sequence of UCI moves. It uses the bundled queue readout by default and prints just the chosen UCI move. When there is no unique top move, it prints nothing and exits with status 1. Python callers can use `choose_move(board, readout=load_readout("results/queue-readout.json"))` from `reasoning` and `predictor`, respectively.
 
 ```sh
 python reasoning.py --best-move --moves e2e4
@@ -698,97 +750,21 @@ python reasoning.py
 python reasoning.py --model results/seven-case-readout.json
 ```
 
-These commands reproduce the bundled fit in a fresh database. Use an existing database path to resume collecting.
+These commands rebuild the bundled models in place. Keep a separate database for each training population. Reuse it to resume collection or rerun just the fit after a code change. Start fresh if removing a locator, since collection only adds samples.
 
 ```sh
 python corpus.py --db /tmp/lc0-seven.sqlite collect --cases
-python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/seven.json
-python corpus.py --db /tmp/lc0-seven.sqlite evaluate /tmp/seven.json --split train
+python corpus.py --db /tmp/lc0-seven.sqlite fit results/seven-case-readout.json
+python corpus.py --db /tmp/lc0-seven.sqlite evaluate results/seven-case-readout.json --split train
 ```
 
-Add the investigated queue roots that needed a correction to reproduce the queue readout. Queue fitting uses a final ranking pass that accepts choices within three percentage points of LC0's top move. For a reviewed game assigned to the test or validation split by the default hash, `--for-fit` opts its explicit locators into training in this database.
+For the queue readout, collect the same seven cases plus the reviewed corrections. Append a reviewed position to [queue-locators.txt](queue-locators.txt) when it needs a correction. The file lists one locator per line. Use a dedicated database because `--for-fit` assigns the entire selected games to training there. The final ranking pass accepts choices within three percentage points of LC0's top move.
 
 ```sh
-python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positions/master-games.pgn \
-  --locator master-00001:0 --locator master-00001:2 --locator master-00001:4 \
-  --locator master-00001:5 --locator master-00001:6 --locator master-00001:7 \
-  --locator master-00001:8 --locator master-00001:9 --locator master-00001:10 \
-  --locator master-00001:11 --locator master-00001:12 --locator master-00001:13 \
-  --locator master-00001:14 --locator master-00001:15 --locator master-00001:16 \
-  --locator master-00001:17 --locator master-00001:18 --locator master-00001:19 \
-  --locator master-00001:20 --locator master-00001:21 --locator master-00001:22 \
-  --locator master-00001:23 --locator master-00001:24 --locator master-00001:25 \
-  --locator master-00001:26 --locator master-00001:27 --locator master-00001:28 \
-  --locator master-00001:29 --locator master-00001:30 --locator master-00001:31 \
-  --locator master-00001:32 --locator master-00001:33 --locator master-00001:34 \
-  --locator master-00001:36 --locator master-00001:37 --locator master-00001:39 \
-  --locator master-00001:41 --locator master-00001:42 --locator master-00001:43 \
-  --locator master-00001:44 --locator master-00001:45 \
-  --locator master-00002:1 --locator master-00002:2 --locator master-00002:3 \
-  --locator master-00002:4 --locator master-00002:5 --locator master-00002:7 \
-  --locator master-00002:9 --locator master-00002:10 --locator master-00002:12 \
-  --locator master-00002:13 --locator master-00002:14 --locator master-00002:15 \
-  --locator master-00002:16 --locator master-00002:17 --locator master-00002:18 \
-  --locator master-00002:19 --locator master-00002:20 --locator master-00002:22 \
-  --locator master-00002:23 --locator master-00002:24 --locator master-00002:25 \
-  --locator master-00002:26 --locator master-00002:27 --locator master-00002:28 \
-  --locator master-00002:29 --locator master-00002:30 --locator master-00002:31 \
-  --locator master-00002:32 --locator master-00002:33 --locator master-00002:34 \
-  --locator master-00002:35 --locator master-00002:36 --locator master-00002:37 \
-  --locator master-00002:38 --locator master-00002:41 --locator master-00002:42 \
-  --locator master-00002:43 --locator master-00002:44 --locator master-00002:45 \
-  --locator master-00002:46 --locator master-00002:47 --locator master-00002:48 --locator master-00002:49 \
-  --locator master-00002:50 --locator master-00002:51 --locator master-00002:52 \
-  --locator master-00002:53 --locator master-00002:54 --locator master-00002:55 \
-  --locator master-00002:56 --locator master-00002:57 --locator master-00002:58 \
-  --locator master-00002:59 --locator master-00002:60 --locator master-00002:61 \
-  --locator master-00002:62 --locator master-00002:63 --locator master-00002:64 \
-  --locator master-00002:65 --locator master-00002:66 --locator master-00002:67 \
-  --locator master-00002:68 --locator master-00002:69 --locator master-00003:4 \
-  --locator master-00003:5 --locator master-00003:6 --locator master-00003:7 \
-  --locator master-00003:8 --locator master-00003:9 --locator master-00003:11 \
-  --locator master-00003:12 --locator master-00003:13 --locator master-00003:14 \
-  --locator master-00003:15 --locator master-00003:16 --locator master-00003:17 \
-  --locator master-00003:18 --locator master-00003:19 --locator master-00003:20 \
-  --locator master-00003:21 --locator master-00003:22 --locator master-00003:23 \
-  --locator master-00003:24 --locator master-00003:25 --locator master-00003:26 \
-  --locator master-00003:27 --locator master-00003:28 --locator master-00003:29 \
-  --locator master-00003:30 --locator master-00003:32 --locator master-00003:33 \
-  --locator master-00003:34 --locator master-00003:35 --locator master-00003:36 \
-  --locator master-00003:38 --locator master-00003:40 --locator master-00003:41 \
-  --locator master-00003:42 --locator master-00003:43 --locator master-00003:44 \
-  --locator master-00003:46 --locator master-00003:47 --locator master-00003:48 \
-  --locator master-00003:49 --locator master-00003:50 --locator master-00003:51 \
-  --locator master-00003:52 --locator master-00003:53 --locator master-00003:54
-python corpus.py --db /tmp/lc0-seven.sqlite collect --for-fit --pgn ../datasets/lc0-positions/master-games.pgn \
-  --locator master-00004:3 --locator master-00004:4 --locator master-00004:5 \
-  --locator master-00004:6 --locator master-00004:7 --locator master-00004:8 \
-  --locator master-00004:9 --locator master-00004:10 --locator master-00004:11 \
-  --locator master-00004:12 --locator master-00004:13 --locator master-00004:14 \
-  --locator master-00004:18 --locator master-00004:20 --locator master-00004:21 \
-  --locator master-00004:22 --locator master-00004:23 --locator master-00004:24 \
-  --locator master-00004:26 --locator master-00004:28 --locator master-00004:29 \
-  --locator master-00004:30 --locator master-00004:32 --locator master-00004:33 \
-  --locator master-00004:34 --locator master-00004:36 --locator master-00004:37 \
-  --locator master-00004:39 --locator master-00004:41 --locator master-00004:42 \
-  --locator master-00004:44 --locator master-00004:45 --locator master-00004:46 \
-  --locator master-00004:47 --locator master-00004:48 --locator master-00004:49 \
-  --locator master-00004:51 --locator master-00004:52 --locator master-00004:53 \
-  --locator master-00004:54 --locator master-00004:55 --locator master-00004:56
-python corpus.py --db /tmp/lc0-seven.sqlite collect --pgn ../datasets/lc0-positions/master-games.pgn \
-  --locator master-00005:2 --locator master-00005:3 --locator master-00005:5 \
-  --locator master-00005:6 --locator master-00005:7 --locator master-00005:8 \
-  --locator master-00005:9 --locator master-00005:10 --locator master-00005:11 \
-  --locator master-00005:12 --locator master-00005:13 --locator master-00005:14 \
-  --locator master-00005:15 --locator master-00005:16 --locator master-00005:17 \
-  --locator master-00005:18 --locator master-00005:19 --locator master-00005:21 \
-  --locator master-00005:22 --locator master-00005:23 --locator master-00005:24 \
-  --locator master-00005:25 --locator master-00005:26 --locator master-00005:27 \
-  --locator master-00005:28 --locator master-00005:29 --locator master-00005:30 \
-  --locator master-00005:32 --locator master-00005:33 --locator master-00005:35 \
-  --locator master-00005:36 --locator master-00005:37 --locator master-00005:39 \
-  --locator master-00005:42 --locator master-00005:43
-python corpus.py --db /tmp/lc0-seven.sqlite fit /tmp/queue.json --epochs 2400 --prioritize-moves
+python corpus.py --db /tmp/lc0-queue.sqlite collect --cases
+python corpus.py --db /tmp/lc0-queue.sqlite collect --for-fit --pgn ../datasets/lc0-positions/master-games.pgn \
+  --locator-file queue-locators.txt
+python corpus.py --db /tmp/lc0-queue.sqlite fit results/queue-readout.json --epochs 2400 --prioritize-moves
 ```
 
 For another sample, `--stride 16` takes plies 0, 16, 32 and so on. The default stride of 1 collects every position preceding a played move. Omit the game limit to read the whole PGN. Re-running collection can extend the sample at a denser stride.
