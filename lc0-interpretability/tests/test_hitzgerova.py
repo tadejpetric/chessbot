@@ -82,3 +82,26 @@ class HitzgerovaTests(QueueCase):
         ])
         self.witness(64, "h6f7", "knight_forks_king_and_rook_before_pawn_takes_queen",
                      {chess.H3: None, chess.H2: "P"}, {"Nxf7+ Kg7 hxg4", "Nxf7+ Kg8 hxg4"})
+
+    def test_existing_pawn_defense_of_fork(self):
+        board = replay("master-00022:75")
+        feature = "minor_piece_covers_king_rook_fork_including_second_knight"
+        self.assertNotIn(feature, {match.rule for match in analyze(board).matches})
+        board.set_piece_at(chess.G5, board.remove_piece_at(chess.G6))
+        self.assertFeature(board, "f7h6", feature)
+        self.witness(75, "c7c6", "rook_backed_flank_break_against_advanced_center_pawn",
+                     {chess.D5: None, chess.D4: "P"}, {"c6 dxc6 Rcxc6", "c6 dxc6 Rdxc6"})
+
+    def test_outside_passer_and_c_file_blockade(self):
+        self.assertQueueLine("master-00022:76", [
+            ("d3a6", "d3a6", "bishop_removes_passer_blocker_with_tempo_on_rook",
+             {chess.C8: None, chess.B8: "r"}),
+            ("c8c7", "c8a8", "rook_counterattacks_bishop_in_front_of_outside_passer",
+             {chess.A5: None, chess.A4: "P"}),
+            (None, "a6c4", "bishop_clears_outside_passer_while_guarding_attacked_pawn",
+             {chess.D5: None, chess.D4: "P"}),
+        ])
+        self.assertFeature(replay("master-00022:80"), "e3d5", "knight_takes_center_pawn_forking_rook_and_bishop",
+                           {chess.C7: None, chess.A7: "r"})
+        self.witness(82, "d5c3", "knight_takes_bishop_blocking_doubled_rooks_with_pawn_recovery",
+                     {chess.C1: None, chess.D1: "R"}, {"Nxc3 bxc3 Rxc3"})

@@ -50,6 +50,14 @@ def minor_piece_covers_fork(context):
     for rook, target in fork_entries(board, us):
         if not board.attackers_mask(not us, target) & board.knights:
             continue
+        # A pawn that already answers every checking jump makes an
+        # additional guard redundant. Reuse the legal sequence check so
+        # pins and a second attacking knight still matter.
+        pawns = board.attackers_mask(us, target) & board.pawns
+        if pawns and not board.is_check():
+            passed = play(board, chess.Move.null())
+            if any(covered_forks(passed, pawn, target) for pawn in chess.scan_forward(pawns)):
+                continue
         for piece in (chess.KNIGHT, chess.BISHOP):
             for move in context.query(moves_by(piece, capture=False)):
                 if board.attacks_mask(move.from_square) & chess.BB_SQUARES[target]:

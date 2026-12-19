@@ -101,3 +101,97 @@ def bishop_skewers_rook_and_bishop(context, moves):
                 yield Explanation(move, "bishop_skewers_rook_and_bishop",
                                   ("A bishop attacks a rook with a bishop behind it.",),
                                   bindings=(("bishop", bishop),))
+
+
+@rule(moves=moves_by(chess.BISHOP, target=chess.PAWN, to_mask=chess.BB_FILE_A | chess.BB_FILE_H))
+def bishop_creates_outside_passer(context, moves):
+    board = context.board
+    us = board.turn
+    if board.queens:
+        return
+    for move in moves:
+        end = move.to_square
+        pawn = end - (8 if us else -8)
+        child = context.child(move)
+        targets = child.attacks_mask(end) & board.pieces_mask(chess.ROOK, not us)
+        if targets and pawn in passed_pawns(child, us) and not context.captures_on_landing(move):
+            yield Explanation(move, "bishop_removes_passer_blocker_with_tempo_on_rook",
+                              ("The bishop takes the pawn blocking its own outside pawn and attacks a rook.",),
+                              bindings=(("pawn", pawn), ("rook", chess.lsb(targets))))
+
+
+@rule(moves=moves_by(chess.ROOK, capture=False, to_mask=chess.BB_FILE_A | chess.BB_FILE_H))
+def rook_against_outside_passer(context, moves):
+    board = context.board
+    us = board.turn
+    if board.queens:
+        return
+    for pawn in passed_pawns(board, not us):
+        file = chess.BB_FILES[chess.square_file(pawn)]
+        if not chess.BB_SQUARES[pawn] & (chess.BB_RANK_4 | chess.BB_RANK_3 | chess.BB_RANK_2
+                                           if us else chess.BB_RANK_5 | chess.BB_RANK_6 | chess.BB_RANK_7):
+            continue
+        for move in moves:
+            start, end = move.from_square, move.to_square
+            if (not chess.BB_SQUARES[end] & file or chess.square_rank(start) != chess.square_rank(end)
+                    or context.captures_on_landing(move)):
+                continue
+            child = context.child(move)
+            attacks = child.attacks_mask(end)
+            if attacks & chess.BB_SQUARES[pawn]:
+                if (end < pawn) == us:
+                    yield Explanation(move, "rook_blockades_advanced_outside_passer_from_front",
+                                      ("The rook moves in front of the advanced outside passer, attacking it down the file.",),
+                                      bindings=(("pawn", pawn),))
+                elif attacks & board.pieces_mask(chess.KNIGHT, not us):
+                    yield Explanation(move, "rook_attacks_outside_passer_from_behind_and_keeps_knight_target",
+                                      ("The rook attacks the passed pawn from behind and a knight along the rank.",),
+                                      bindings=(("pawn", pawn),))
+            blocker = pawn - (8 if us else -8)
+            if (chess.BB_SQUARES[blocker] & attacks & board.pieces_mask(chess.BISHOP, not us)
+                    and board.attackers_mask(not us, start) & chess.BB_SQUARES[blocker]):
+                yield Explanation(move, "rook_counterattacks_bishop_in_front_of_outside_passer",
+                                  ("The rook escapes the bishop and attacks it on the passed pawn's file.",),
+                                  bindings=(("pawn", pawn), ("bishop", blocker)))
+
+
+@rule(moves=moves_by(chess.ROOK, capture=False, to_mask=chess.BB_FILE_A | chess.BB_FILE_H))
+def front_rook_behind_passer(context, moves):
+    board = context.board
+    us = board.turn
+    if board.queens:
+        return
+    for pawn in passed_pawns(board, us):
+        if (chess.square_rank(pawn) if us else 7 - chess.square_rank(pawn)) < 5:
+            continue
+        for move in moves:
+            start, end = move.from_square, move.to_square
+            if chess.square_file(end) != chess.square_file(pawn) or (end < pawn) != us:
+                continue
+            file = chess.BB_FILES[chess.square_file(start)]
+            for rear in chess.scan_forward(board.attackers_mask(us, start) & board.rooks & file):
+                if ((rear < start) == us and pawn in context.child(move).attacks(end)
+                        and not context.captures_on_landing(move)):
+                    yield Explanation(move, "front_rook_moves_behind_advanced_outside_passer",
+                                      ("The front rook backs the passer while its partner keeps the original file.",),
+                                      bindings=(("pawn", pawn), ("rear", rear)))
+
+
+@rule(moves=moves_by(chess.BISHOP, capture=False, from_mask=chess.BB_FILE_A | chess.BB_FILE_H))
+def bishop_leaves_passer_path(context, moves):
+    board = context.board
+    us = board.turn
+    if board.queens:
+        return
+    for move in moves:
+        start, end = move.from_square, move.to_square
+        pawn = start - (8 if us else -8)
+        if (pawn not in passed_pawns(board, us)
+                or not board.attackers_mask(us, end) & board.pawns):
+            continue
+        child = context.child(move)
+        for target in chess.scan_forward(child.attacks_mask(end) & board.pieces_mask(chess.PAWN, us)):
+            if (chess.square_rank(target) > chess.square_rank(end)) == us and child.attackers_mask(not us, target) & board.pawns:
+                yield Explanation(move, "bishop_clears_outside_passer_while_guarding_attacked_pawn",
+                                  ("The bishop leaves the passer a clear path and covers another pawn under pawn attack.",),
+                                  bindings=(("pawn", pawn), ("defended", target)))

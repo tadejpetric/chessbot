@@ -204,3 +204,9 @@ Blocking d3 with a white pawn at ply 54 gives −0.157 and swapping its message 
 ### A check before recapturing
 
 After the played Nh4, ...g6 chases the knight once it reaches f5. Qg4 pins the g-pawn, ...Kh8 unpins it, and Nh6 opens the queen diagonal. At `master-00022:62`, moving the rook from d8 to e8 changes Nh6 minus Nfe3 from +0.89 to −4.42. In the actual ...Qxg4 position T1 prefers Nxf7+ (88%) over Nxg4 (6%). The knight forks king and rook, with hxg4 available after either king move. Returning h3 to h2 removes this resource and changes Nxf7+ minus Nxg4 from +2.62 to −0.88. The [intermezzo rule](rules/material/knight_intermezzo.py) verifies both branches. It does not claim that White wins a rook. After ...Kg7 hxg4, T1 selects ...Kxf7.
+
+### The fork defense and the outside passer
+
+At ply 75 the code originally chose ...Nh6 to guard f5 against Nf5+, forking king and rook. The pawn on g6 can already answer ...gxf5. Moving it to g5 changes the ...Nh6 minus ...c6 margin from −4.50 to +0.22, with ...Kf8 first overall. The [fork defense](rules/defense/knight_fork.py) now checks whether a pawn already answers all the jumps. At ply 77 the same edit barely affects ...Nh6 versus ...Ra8. The bishop now attacks the rook on c8. Returning White's passed pawn to a4 reverses ...Ra8 versus ...Rc7 at ply 77 and ...Ra7 versus ...Rc5 at ply 81.
+
+At ply 80 Nxd5 attacks a bishop on c3 and a rook on c7. Moving either target away reduces the Nxd5 minus Bxd5 margin from +1.68 to +0.80 or +0.76. Moving both away gives −1.40. At ply 82 Nxc3 allows bxc3 Rxc3. Moving the rear rook from c1 to d1 reverses Nxc3 versus Ra2 (+0.28 to −2.22). In the game the a-pawn goes one step further and T1 puts Ra2 just ahead of Nxc3. The [center](rules/material/queenless_center.py) and [passed pawn](rules/material/passed_pawn_files.py) rules share this ending.
