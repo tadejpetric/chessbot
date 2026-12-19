@@ -67,6 +67,14 @@ def flank_rook_contests_file(context, moves):
                 yield Explanation(move, "flank_rook_backs_queen_against_pawn",
                                   ("The distant rook backs the queen on the file of an enemy pawn.",),
                                   bindings=(("queen", queen), ("pawn", chess.lsb(pawns))))
+            for pawn in chess.scan_forward(file & board.pieces_mask(chess.PAWN, not us)):
+                blockers = chess.between(queen, pawn) & board.occupied
+                if (chess.popcount(blockers) == 1 and blockers & board.pieces_mask(chess.KNIGHT, us)
+                        and chess.BB_PAWN_ATTACKS[not us][pawn] & board.pieces_mask(chess.PAWN, not us)
+                        and not board.is_attacked_by(not us, pawn)):
+                    yield Explanation(move, "flank_rook_backs_queen_behind_knight_on_half_open_file",
+                                      ("Only a friendly knight separates the rook and queen from the loose base of a pawn chain.",),
+                                      bindings=(("queen", queen), ("knight", chess.lsb(blockers)), ("pawn", pawn)))
         enemy = board.pieces_mask(chess.ROOK, not us) & file
         if chess.popcount(enemy) >= 2 and ahead & enemy:
             yield Explanation(move, "flank_rook_opposes_doubled_rooks",

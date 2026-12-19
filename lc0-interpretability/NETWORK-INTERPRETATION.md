@@ -244,3 +244,34 @@ The played ...Bb4 pins the knight. T1 castles to release the attack. At ply 17 .
 At `master-00024:22`, 24 and 26 the Four Knights pattern favored Ne5, with ...Nxe5 dxe5 attacking the remaining knight. T1 instead answers Ne5 with ...Bxe2 (58%, 53%, 50%). Vacating f3 lets that bishop exchange with tempo on the queen. The [knight rule](rules/opening/four_knights.py) checks for the intervening trade. In the first two positions T1 wants the b-file rook to use the loose pawn on b7. With the queen on c7 guarding b7 and attacking h2, T1 wants h3.
 
 After h3, T1 slightly prefers ...Bf5 to ...Bh5 (+0.18). Moving the supporting pawn from e6 to e5 gives −2.71. The rook can capture on f5 but ...exf5 would win the exchange. If Nh4 chases the bishop, the knight vacates the diagonal from e4 to g2 and T1 prefers ...Be4 to ...Bg6 by +2.00. The [bishop rules](rules/flank/bishop_and_shelter.py) verify the route, the attack from e4 and the two pawn recaptures after the played ...Bg6 Nxg6. T1 gives ...hxg6 90%, leaving the f-pawn in front of the rook.
+
+### Opening the c-file without losing b7
+
+At `master-00024:33` T1 prefers ...Rac8. After ...a6 Rc5 Nd7 Rg5 the choice flips to ...Ne7. The following edits change only the current piece planes. Both candidates stay legal. The numbers are T1's ...Ne7 minus ...Rac8 logit difference.
+
+| Starting ply | Original | Move only rook | Move only second knight | Move both |
+|---|---:|---:|---:|---:|
+| 33, Rb5 → g5 and Nf6 → d7 | −5.15 | −0.70 | −4.87 | +0.62 |
+| 37, Rg5 → b5 and Nd7 → f6 | +1.00 | −4.96 | −0.23 | −4.66 |
+
+In the second row, edits placing the rook on b5 also restore a6 to a7 to avoid ...axb5. Moving only a6 to a7 gives +0.89. At ply 33 T1 answers ...Ne7 with Rxb7 (78%). The knight leaves the f3 bishop's diagonal, so ...Qxb7 allows Bxb7. At ply 37 replacing just the b7 state after block 6 with the one from the rook edit changes the original +1.00 to −1.54. The [clearance rule](rules/material/fifth_rank_rook.py) checks for profitable captures on the newly exposed diagonal, even if a different attacker takes first. It also checks the knight's coverage of the rook entry and the queen's new target. The test with the second knight beside the pawn is an empirical approximation. No single swap of the f6 state explained the whole change.
+
+### The same bishop matters on both sides of the queen trade
+
+Run [diagonal_recapture_probe.py](diagonal_recapture_probe.py) with the fitted readout. At ply 42 White can take b7 because ...Qxb7 Bxb7 attacks the c8 rook. At ply 43 T1 prefers ...Qxc3, which attacks both the defender on f3 and the bishop on c1. Moving only c1 to d2 changes ...Qxc3 minus ...Nf5 from +0.41 to −5.16. [Queen trade rules](rules/material/third_rank_invasion.py)
+
+| Current edit | Qxb7 minus Bd2 | Patch f3 → b7 | ...Qxc3 minus ...Qxb7 | Patch f3 → b7 |
+|---|---:|---:|---:|---:|
+| Original | +0.377 | +0.377 | +0.752 | +0.752 |
+| Bishop to e2 | −4.345 | −0.860 | −6.265 | −0.477 |
+| White knight on f3 | −5.665 | −0.672 | −5.911 | −0.587 |
+| White pawn on e4 | −5.759 | +0.330 | −5.611 | +0.006 |
+| Black pawn on d5 | −5.837 | −0.782 | −5.346 | −0.094 |
+| Bishop to g2 | +2.149 | −0.784 | −3.424 | −0.464 |
+| Bishop to e4 | +1.262 | −0.932 | −1.489 | −0.501 |
+
+Each patch replaces one contribution in block 2 head 4 in the original run. The same head was involved in the d1 → g4 fork probe. Moving the bishop along its diagonal preserves the full network's preference for Qxb7 even though the patch from the now empty f3 square reverses it. Blocking e4 has a large effect that the single message misses. The code checks the legal recapture from any square. When the trade is unavailable, the rook behind the queen on c7 matters. With a black pawn on d5, moving the rook from c8 to a8 reverses Bd2 minus Bf4 (+2.38 to −2.73). After Bf4 Qxc3 Qxc3 a rook on c8 can recapture. Bd2 covers c3 itself. Two edits still give different first choices at this revision, c4 versus Bd2 with Be2 at ply 42, and ...Nf5 versus ...Qxb7 with Be4 at ply 43.
+
+### Bishops on the rook's file
+
+At ply 45 moving Bc1 to d2 allows Bxc3 and reverses ...Rxc3 minus ...Rc7 (+1.81 to −5.02). Moving it to f4 keeps ...Rxc3 first. At ply 47 ...Rb3 attacks the b7 bishop. After the played ...Rxa3 Bb4 the same move lines up both bishops. Moving b7 to g2 reverses ...Rb3 minus ...Ra4 at ply 49 (+3.11 to −0.76). At ply 48 moving the rook from f8 to e8 had reversed Bb4 versus Ra5 (+1.27 to −2.60), removing the pin on the e7 knight. After Bxe7 the two rooks can attack both bishops with ...Re8. Moving e7 to d6 reverses ...Re8 versus ...Rxb7 (+2.14 to −3.59). [Bishop pair rules](rules/material/paired_bishops.py)

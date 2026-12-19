@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import play
+from ..geometry import exchange_on, play
 from ..queries import knight_bishop_retreat_lines, moves_by
 from ..registry import rule
 
@@ -109,6 +109,19 @@ def bishop_retreat_attacks_pawn_that_chased_it(context, moves):
         )
 
 
+def queen_can_trade_on_pawn(board, queen):
+    """Can the chased queen take a queen-guarded pawn with a rook behind it?"""
+    us = board.turn
+    file = chess.BB_FILES[chess.square_file(queen)]
+    if not board.attackers_mask(us, queen) & board.rooks & file:
+        return False
+    for take in board.generate_legal_captures(from_mask=chess.BB_SQUARES[queen], to_mask=board.pawns & file):
+        end = take.to_square
+        if board.attackers_mask(not us, end) & board.queens and not exchange_on(play(board, take), end)[0]:
+            return True
+    return False
+
+
 @rule(moves=moves_by(chess.BISHOP, capture=False))
 def bishop_attacks_queen_with_inner_pawn_support(context, moves):
     board = context.board
@@ -121,7 +134,7 @@ def bishop_attacks_queen_with_inner_pawn_support(context, moves):
         child = context.child(move)
         landing = move.to_square
         for take in child.generate_legal_captures(from_mask=queens, to_mask=chess.BB_SQUARES[landing]):
-            if take.from_square not in child.attacks(landing):
+            if take.from_square not in child.attacks(landing) or queen_can_trade_on_pawn(child, take.from_square):
                 continue
             recapture = next(play(child, take).generate_legal_captures(
                 from_mask=pawns, to_mask=chess.BB_SQUARES[landing]

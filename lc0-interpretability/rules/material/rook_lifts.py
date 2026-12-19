@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import play
+from ..geometry import exchange_on, play
 from ..queries import moves_by
 from ..registry import rule
 
@@ -132,7 +132,7 @@ def evade_rook_covering_seventh(context, moves):
 
 
 @rule(moves=moves_by(chess.PAWN, capture=False))
-def pawn_backs_advanced_rook(context, moves):
+def pawn_duo_with_advanced_rook(context, moves):
     board = context.board
     us = board.turn
     fifth = chess.BB_RANK_5 if us else chess.BB_RANK_4
@@ -141,13 +141,14 @@ def pawn_backs_advanced_rook(context, moves):
         return
     for move in moves:
         end = move.to_square
-        guards = chess.BB_PAWN_ATTACKS[us][end] & rooks
+        bishops = board.attackers_mask(us, end) & board.bishops
         rank = chess.BB_RANKS[chess.square_rank(end)]
         adjacent = chess.BB_KING_ATTACKS[end] & rank & board.pieces_mask(chess.PAWN, us)
-        if guards and adjacent and not context.captures_on_landing(move):
-            yield Explanation(move, "pawn_joins_neighbor_to_support_fifth_rank_rook",
-                              ("The pawn advances beside a friendly pawn and supports the rook on the fifth rank.",),
-                              bindings=(("rook", chess.lsb(guards)), ("pawn", chess.lsb(adjacent))))
+        if bishops and adjacent and rank & (chess.BB_RANK_4 | chess.BB_RANK_5) and not exchange_on(context.child(move), end)[0]:
+            yield Explanation(move, "bishop_supports_pawn_duo_with_rook_on_fifth",
+                              ("With the rook on the fifth rank a bishop supports the advance beside a friendly pawn.",),
+                              bindings=(("rook", chess.lsb(rooks)), ("bishop", chess.lsb(bishops)),
+                                        ("pawn", chess.lsb(adjacent))))
 
 
 @rule(moves=moves_by(chess.QUEEN, capture=False, from_mask=chess.BB_BACKRANKS))

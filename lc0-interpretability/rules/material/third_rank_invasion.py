@@ -122,3 +122,76 @@ def queen_capture_with_bishop_behind(context, moves):
                                       ("The queen takes a pawn on its bishop's diagonal."
                                        " A queen exchange leaves the bishop able to recapture safely.",),
                                       lines=((move, take, back),))
+
+
+@rule(moves=moves_by(chess.QUEEN, target=chess.PAWN))
+def queen_offers_trade_with_bishop_tempo(context, moves):
+    board = context.board
+    us = board.turn
+    seventh = chess.BB_RANK_7 if us else chess.BB_RANK_2
+    for move in moves:
+        end = move.to_square
+        if not seventh & chess.BB_SQUARES[end] or exchange_on(context.child(move), end)[0]:
+            continue
+        for take in context.captures_on_landing(move):
+            if board.piece_type_at(take.from_square) != chess.QUEEN:
+                continue
+            after = play(context.child(move), take)
+            for back in after.generate_legal_captures(from_mask=after.bishops, to_mask=chess.BB_SQUARES[end]):
+                final = play(after, back)
+                targets = final.attacks_mask(end) & board.pieces_mask(chess.ROOK, not us)
+                if targets and not exchange_on(final, end)[0]:
+                    yield Explanation(move, "queen_takes_on_seventh_with_bishop_recapture_attacking_rook",
+                                      ("The queen takes a pawn on the seventh. Trading queens would let the bishop attack a rook.",),
+                                      lines=((move, take, back),), bindings=(("rook", chess.lsb(targets)),))
+
+
+@rule(moves=moves_by(chess.QUEEN, target=chess.PAWN))
+def queen_avoids_bishop_recapture(context, moves):
+    board = context.board
+    us = board.turn
+    bishops = board.pieces_mask(chess.BISHOP, not us)
+    if chess.popcount(bishops) < 2:
+        return
+    for move in moves:
+        start, end = move.from_square, move.to_square
+        child = context.child(move)
+        targets = child.attacks_mask(end) & bishops
+        if chess.popcount(targets) < 2 or exchange_on(child, end)[0]:
+            continue
+        for trade in board.generate_legal_captures(from_mask=chess.BB_SQUARES[start], to_mask=board.queens):
+            after = play(board, trade)
+            for back in after.generate_legal_captures(from_mask=targets, to_mask=chess.BB_SQUARES[trade.to_square]):
+                if not exchange_on(play(after, back), trade.to_square)[0]:
+                    yield Explanation(move, "queen_takes_pawn_attacking_two_bishops_instead_of_trading",
+                                      ("The queen takes a pawn attacking both bishops. One could recapture in the alternative queen trade.",),
+                                      lines=((move,), (trade, back)), bindings=(("defender", back.from_square),))
+
+
+@rule(moves=moves_by(chess.BISHOP, from_mask=chess.BB_BACKRANKS, capture=False))
+def bishop_defends_queen_target(context, moves):
+    board = context.board
+    us = board.turn
+    queens = board.pieces_mask(chess.QUEEN, not us)
+    if not queens:
+        return
+    for move in moves:
+        end = move.to_square
+        child = context.child(move)
+        targets = child.attacks_mask(end)
+        rooks = targets & board.pieces_mask(chess.ROOK, us) & ~chess.BB_BACKRANKS
+        if not rooks or context.captures_on_landing(move):
+            continue
+        for pawn in chess.scan_forward(targets & board.pieces_mask(chess.PAWN, us)):
+            if not board.attackers_mask(us, pawn) & board.queens:
+                continue
+            file = chess.BB_FILES[chess.square_file(pawn)]
+            for queen in chess.scan_forward(board.attackers_mask(not us, pawn) & queens & file):
+                if not board.attackers_mask(not us, queen) & board.rooks & file:
+                    continue
+                take = chess.Move(queen, pawn)
+                back = chess.Move(end, pawn)
+                if child.is_legal(take) and play(child, take).is_legal(back):
+                    yield Explanation(move, "bishop_develops_to_back_rook_and_guard_pawn_against_heavy_pieces",
+                                      ("The bishop supports the advanced rook and can take over from its queen in defending a pawn against queen and rook.",),
+                                      lines=((move, take, back),))
