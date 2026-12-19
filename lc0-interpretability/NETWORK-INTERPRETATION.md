@@ -210,3 +210,19 @@ After the played Nh4, ...g6 chases the knight once it reaches f5. Qg4 pins the g
 At ply 75 the code originally chose ...Nh6 to guard f5 against Nf5+, forking king and rook. The pawn on g6 can already answer ...gxf5. Moving it to g5 changes the ...Nh6 minus ...c6 margin from −4.50 to +0.22, with ...Kf8 first overall. The [fork defense](rules/defense/knight_fork.py) now checks whether a pawn already answers all the jumps. At ply 77 the same edit barely affects ...Nh6 versus ...Ra8. The bishop now attacks the rook on c8. Returning White's passed pawn to a4 reverses ...Ra8 versus ...Rc7 at ply 77 and ...Ra7 versus ...Rc5 at ply 81.
 
 At ply 80 Nxd5 attacks a bishop on c3 and a rook on c7. Moving either target away reduces the Nxd5 minus Bxd5 margin from +1.68 to +0.80 or +0.76. Moving both away gives −1.40. At ply 82 Nxc3 allows bxc3 Rxc3. Moving the rear rook from c1 to d1 reverses Nxc3 versus Ra2 (+0.28 to −2.22). In the game the a-pawn goes one step further and T1 puts Ra2 just ahead of Nxc3. The [center](rules/material/queenless_center.py) and [passed pawn](rules/material/passed_pawn_files.py) rules share this ending.
+
+### Carlsen–Caoili, an attacked knight can fork before it falls
+
+At `master-00023:9` T1 prefers ...Qc7 to ...Nc6 by 3.36 logit units. Returning a6 to a7 permits a knight jump to b5 without ...axb5 and reverses the order (−3.22). The [opening rules](rules/opening/sicilian_diagonals.py) check both Ndb5 and Ncb5. Later, White's bishop on d3 screens the queen's defense of d4. At ply 14 Be2 permits ...Bxd4 Qxd4 Qxd4 Bxd4. Moving the queen from d1 to b1 changes Be2 minus Nce2 from +1.30 to −0.91.
+
+At ply 23 Black could take a knight on d4 immediately. But ...exd4 Qxg4 would give up Black's own knight. T1 plays ...Nxf2 first, attacking the queen and bishop. After Rxf2, ...Qxd4 pins the rook. The [fork rule](rules/material/knight_fork_exchange.py) tests the exchange on g4 after ...exd4. It chooses the direct capture when the knight is safe. Run `python fork_escape_probe.py` for current-board edits keeping the history fixed. None of the edited boards entered the fit.
+
+| Current position | ...Nxf2 minus ...exd4 | Swap d1 → g4 into original | T1 and Python |
+|---|---:|---:|---|
+| Original | +1.972 | +1.972 | ...Nxf2 |
+| Queen d1 → h1 | −4.752 | −5.088 | ...exd4 |
+| Add white pawn e2 | −6.141 | −3.525 | ...exd4 |
+| Pawn d7 → d6 | −6.075 | +1.999 | ...exd4 |
+| Also bishop c8 → b7 | +3.152 | +1.985 | ...Nxf2 |
+
+The queen on h1 still gets forked on f2. Both the queen move and the blocker remove White's diagonal attack on the knight. Replacing just the block 2 head 4 message from d1 to g4 reverses the original decision in both cases. I selected this head after testing the eight heads at this edge with the queen moved to e1. Advancing d7 instead frees the c8 bishop to defend the knight. The d1 message changes little in that case, even as the full policy reverses. Taking the bishop off the defense restores the preference for the fork.

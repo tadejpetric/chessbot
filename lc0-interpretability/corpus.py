@@ -265,6 +265,10 @@ def prioritize_moves(model, training_examples):
     # Chains of shared features can need many passes. Check the actual
     # ordering after a complete pass, since a later example can undo a fix.
     for iteration in range(4096):
+        # The goal is ordering. Once the preferred moves have had time
+        # to settle, give tight chains of shared features room to fit.
+        if iteration in (512, 1024, 2048):
+            margin /= 5
         changed = False
         for good, others, preferred, undecided in comparisons:
             winner = max(good, key=score)

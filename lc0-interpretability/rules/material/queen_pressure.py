@@ -38,6 +38,17 @@ def queen_adds_pressure_to_screened_bishop(context, moves):
                                   ("target_bishop", target), ("attacking_bishop", bishop)),
                         lines=((move,),),
                     )
+                    # Keep the option of a rook trade while adding pressure.
+                    for rook in child.pieces(chess.ROOK, not color):
+                        file = chess.BB_FILES[chess.square_file(rook)]
+                        for trade in child.generate_legal_captures(from_mask=chess.BB_SQUARES[rook],
+                                                                  to_mask=child.rooks & file):
+                            after = play(child, trade)
+                            for back in after.generate_legal_captures(from_mask=after.rooks,
+                                                                     to_mask=chess.BB_SQUARES[trade.to_square]):
+                                yield Explanation(move, "queen_attacks_screened_minors_preserving_rook_trade",
+                                                  ("The queen attacks both minors while a rook can replace its partner on the contested file.",),
+                                                  lines=((move, trade, back),))
 
 
 @rule(moves=moves_by(chess.QUEEN, capture=False))
