@@ -262,6 +262,16 @@ def prioritize_moves(model, training_examples):
             undecided = preferred and len(good) > 1 and score(preferred) >= max(map(score, good)) - margin
             comparisons.append((good, others, preferred, undecided))
 
+    # A satisfied comparison stays satisfied until a feature on one of
+    # its moves changes. Track dependencies, retaining the original pass
+    # order even when a correction wakes another comparison mid-pass.
+    affected = {}
+    for index, (good, others, _, _) in enumerate(comparisons):
+        for terms in good + others:
+            for name in terms:
+                affected.setdefault(name, set()).add(index)
+    pending = set(range(len(comparisons)))
+
     # Chains of shared features can need many passes. Check the actual
     # ordering after a complete pass, since a later example can undo a fix.
     for iteration in range(4096):
@@ -270,7 +280,12 @@ def prioritize_moves(model, training_examples):
         if iteration in (512, 1024, 2048):
             margin /= 5
         changed = False
-        for good, others, preferred, undecided in comparisons:
+        if iteration == 128:
+            pending.update(range(len(comparisons)))
+        for index, (good, others, preferred, undecided) in enumerate(comparisons):
+            if index not in pending:
+                continue
+            pending.remove(index)
             winner = max(good, key=score)
             rival = max(others, key=score)
             # Start with the teacher's move if the fitted scores are tied
@@ -293,6 +308,8 @@ def prioritize_moves(model, training_examples):
                 continue
             for name, activation in terms.items():
                 model.policy[name] = model.policy.get(name, 0.) + shortfall * activation / squared
+                if activation:
+                    pending.update(affected[name])
             changed = True
         if not changed:
             break
