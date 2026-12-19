@@ -60,3 +60,35 @@ class CaoiliTests(QueueCase):
                 self.assertTrue(board.is_valid())
                 analysis = self.assertFeature(board, expected, feature)
                 self.assertEqual({e.move.uci() for e in analysis.matches if e.rule == feature}, {expected})
+
+    def test_bishop_clearance_and_seventh_rank_entry(self):
+        board = replay("master-00023:36")
+        feature = "bishop_clears_rook_exchange_and_targets_pawn"
+        analysis = self.assertFeature(board, "a5b4", feature, {chess.D6: None, chess.D7: "p"})
+        self.assertEqual([line_san(board, line) for match in analysis.matches
+                          if match.rule == feature for line in match.lines],
+                         ["Bb4 axb5 Rxa8 Qxa8 Bxd6"])
+        self.assertQueueLine("master-00023:40", [
+            ("c4c7", "c4c7", "bishop_backed_rook_hits_queen_and_joins_attack_on_f_pawn",
+             {chess.A5: None, chess.D2: "B"}),
+            ("b7a6", "b7a6", "queen_counterattacks_bishop_backing_rook_and_guards_flank_pawn",
+             {chess.B5: None, chess.B4: "p"}),
+            ("a5d2", "a5d2", "bishop_escapes_queen_to_back_queen_beside_open_f_file",
+             {chess.G5: None, chess.H4: "Q"}),
+            (None, "a6b6", "queen_attacks_one_rook_and_pins_other_on_f_file",
+             {chess.C7: None, chess.E7: "R"}),
+        ])
+
+    def test_recapture_diagonal_and_queen_interposition(self):
+        for ply in (52, 56):
+            self.assertFeature(replay(f"master-00023:{ply}"), "f2f6",
+                               "rook_takes_f_pawn_with_safe_diagonal_queen_recapture",
+                               {chess.H4: None, chess.G3: "Q"})
+        board = replay("master-00023:58")
+        feature = "queen_blocks_check_offering_both_heavy_piece_trades"
+        analysis = self.assertFeature(board, "h4f2", feature, {chess.F7: None, chess.E7: "r"})
+        self.assertEqual([line_san(board, line) for match in analysis.matches
+                          if match.rule == feature for line in match.lines],
+                         ["Qf2 Qxf2+ Rxf2 Rxf2 Kxf2"])
+        self.assertFeature(replay("master-00023:59"), "a7e7", "queen_pins_rook_to_queen_and_supports_rook_exchange",
+                           {chess.H4: None, chess.H3: "Q"})

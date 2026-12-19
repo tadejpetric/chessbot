@@ -226,3 +226,9 @@ At ply 23 Black could take a knight on d4 immediately. But ...exd4 Qxg4 would gi
 | Also bishop c8 → b7 | +3.152 | +1.985 | ...Nxf2 |
 
 The queen on h1 still gets forked on f2. Both the queen move and the blocker remove White's diagonal attack on the knight. Replacing just the block 2 head 4 message from d1 to g4 reverses the original decision in both cases. I selected this head after testing the eight heads at this edge with the queen moved to e1. Advancing d7 instead frees the c8 bishop to defend the knight. The d1 message changes little in that case, even as the full policy reverses. Taking the bishop off the defense restores the preference for the fork.
+
+### Rooks and the recurring f-file pin in Carlsen–Caoili
+
+At plies 30, 32 and 34 Bc4 adds direct pressure on f7 while Black's queen on b6 pins the f-rook. At ply 36 Bb4 clears the a-file, allowing ...axb5 Rxa8 Qxa8 Bxd6. Bc3 clears the file too but after Bxe5 Black has ...dxe5. At ply 40 Rc7 attacks the queen with bishop cover. Moving the bishop on a5 to d2 reduces Rc7 minus Rxf7 from +5.04 to +0.10. Replacing just the c7 residual after block 8 gives −2.12, compared with +5.22 for c4. After ...Qa6 Bd2 the preferred ...Qb6 attacks c7 and restores the f2 pin. [F-file rules](rules/material/rook_on_f_file.py)
+
+White's queen on h4 supports Rxf6 at plies 52 and 56. Moving it to g3 reverses both comparisons, against Bh6 (+0.34 to −3.57) and h3 (+2.10 to −2.10) respectively. After ...Qa7+ T1 chooses Qf2 with the option of ...Qxf2+ Rxf2 Rxf2 Kxf2. In the played Kf1 line, ...Qe7 attacks the rook on f6 in front of its queen while covering Black's rook on f7. Moving the h4 queen to h3 reverses ...Qe7 versus ...Rxf6+ from +2.49 to −5.29. The [exchange rules](rules/material/f_file_exchanges.py) check the recaptures and the relative pin.

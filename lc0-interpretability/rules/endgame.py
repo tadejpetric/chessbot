@@ -30,7 +30,10 @@ def king_approaches_center_in_minor_piece_endgame(context):
     if board.queens or board.rooks or not board.pawns:
         return
     minors = board.knights | board.bishops
-    if any((minors & board.occupied_co[color]).bit_count() > 1 for color in chess.COLORS):
+    # A bishop pair can also leave the back rank to its king while
+    # covering the long diagonals from a distance.
+    limit = 2 if len(board.pieces(chess.BISHOP, board.turn)) == 2 else 1
+    if any((minors & board.occupied_co[color]).bit_count() > limit for color in chess.COLORS):
         return
     king = board.king(board.turn)
     if king is None:
