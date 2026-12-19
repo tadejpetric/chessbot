@@ -2,7 +2,7 @@
 
 import argparse
 import csv
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -115,10 +115,10 @@ def mark(locators):
     import fcntl
 
     remaining = set(locators)
-    today = date.today().isoformat()
     # Lock across the read and replacement so concurrent agents keep each other's updates.
     with QUEUE.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        checked_at = datetime.now().isoformat(timespec="seconds")
         with NamedTemporaryFile(mode="w", newline="", dir=DATASET, delete=False) as output:
             temporary = Path(output.name)
             try:
@@ -128,7 +128,7 @@ def mark(locators):
                     for row in csv.DictReader(source):
                         locator = row["locator"]
                         if locator in remaining:
-                            row["last_checked_date"] = today
+                            row["last_checked_date"] = checked_at
                             remaining.remove(locator)
                         writer.writerow(row)
                 if remaining:
@@ -139,7 +139,7 @@ def mark(locators):
             finally:
                 temporary.unlink(missing_ok=True)
     for locator in dict.fromkeys(locators):
-        print(f"{locator}\t{today}")
+        print(f"{locator}\t{checked_at}")
 
 
 def main():
@@ -148,7 +148,7 @@ def main():
     commands.add_parser("build", help="create the CSV from both PGNs")
     get = commands.add_parser("next", help="print unchecked rows as LOCATOR, UCI MOVE, UCI POSITION (tab-separated)")
     get.add_argument("count", type=int, nargs="?", default=1)
-    check = commands.add_parser("mark", help="set today's date for one or more LOCATORs")
+    check = commands.add_parser("mark", help="record the local check time for one or more LOCATORs")
     check.add_argument("locator", nargs="+")
     args = parser.parse_args()
     try:
