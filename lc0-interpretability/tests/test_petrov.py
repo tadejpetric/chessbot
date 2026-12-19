@@ -131,3 +131,43 @@ class PetrovTests(QueueCase):
             ("f8e8", "f8e8", "rook_evades_bishop_leaving_both_bishops_under_rook_attack", control),
             (None, "b7a6", "bishop_wins_pawn_escaping_simultaneous_rook_attacks", control),
         ])
+
+    def test_bishop_replaces_rook_on_different_files(self):
+        for ply, candidate, expected, rule in (
+            (54, "g5b5", "Rb5 Rxb5 Bxb5", "rook_contests_invading_rooks_file_with_bishop_recapture"),
+            (56, "g5b5", "Rb5 Rxb5 Bxb5", "rook_contests_invading_rooks_file_with_bishop_recapture"),
+            (64, "c5c8", "Rc8 Rxc8 Bxc8", "rook_contests_back_rank_with_safe_bishop_recapture"),
+            (68, "c4c8", "Rc8+ Rxc8 Bxc8", "rook_contests_back_rank_with_safe_bishop_recapture"),
+            (70, "c3c8", "Rc8+ Rxc8 Bxc8", "rook_contests_back_rank_with_safe_bishop_recapture"),
+        ):
+            with self.subTest(ply=ply):
+                board = replay(f"master-00024:{ply}")
+                analysis = self.assertFeature(board, candidate, rule, {chess.A6: None, chess.A5: "B"})
+                if ply in (54, 56):
+                    other = board.copy(stack=False)
+                    other.set_piece_at(chess.D3, other.remove_piece_at(chess.A6))
+                    self.assertFeature(other, candidate, rule)
+                self.assertIn(expected, [line_san(board, line) for match in analysis.matches
+                                         if match.rule == rule for line in match.lines])
+
+    def test_covering_the_rook_block_and_doubling_against_it(self):
+        board = replay("master-00024:55")
+        rule = "knight_covers_rook_block_against_back_rank_check"
+        analysis = self.assertFeature(board, "d7f6", rule, {chess.E7: None, chess.F8: "r"})
+        self.assertIn("Nf6 Rc8+ Re8 Rxe8+ Nxe8", [line_san(board, line) for match in analysis.matches
+                                                 if match.rule == rule for line in match.lines])
+        for control in ({chess.F6: None, chess.D7: "n"}, {chess.A6: None, chess.D3: "B"}):
+            self.assertFeature(replay("master-00024:58"), "g5c5",
+                               "double_behind_bishop_supported_rook_with_checking_recapture", control)
+
+    def test_doubled_pawn_break_and_repeated_knight_pressure(self):
+        self.assertFeature(replay("master-00024:65"), "g6g5",
+                           "front_doubled_pawn_reaches_fourth_safely_in_rook_ending",
+                           {chess.H3: None, chess.H4: "P"})
+        self.assertFeature(replay("master-00024:66"), "h3h4",
+                           "pawn_restrains_front_doubled_pawn_in_rook_ending",
+                           {chess.C4: None, chess.C5: "R"})
+        for ply in (77, 87):
+            self.assertFeature(replay(f"master-00024:{ply}"), "f6e4",
+                               "knight_attacks_both_pawns_in_chain_reinforcing_rook",
+                               {chess.F2: None, chess.A2: "P"})

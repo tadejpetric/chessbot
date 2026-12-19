@@ -275,3 +275,13 @@ Each patch replaces one contribution in block 2 head 4 in the original run. The 
 ### Bishops on the rook's file
 
 At ply 45 moving Bc1 to d2 allows Bxc3 and reverses ...Rxc3 minus ...Rc7 (+1.81 to −5.02). Moving it to f4 keeps ...Rxc3 first. At ply 47 ...Rb3 attacks the b7 bishop. After the played ...Rxa3 Bb4 the same move lines up both bishops. Moving b7 to g2 reverses ...Rb3 minus ...Ra4 at ply 49 (+3.11 to −0.76). At ply 48 moving the rook from f8 to e8 had reversed Bb4 versus Ra5 (+1.27 to −2.60), removing the pin on the e7 knight. After Bxe7 the two rooks can attack both bishops with ...Re8. Moving e7 to d6 reverses ...Re8 versus ...Rxb7 (+2.14 to −3.59). [Bishop pair rules](rules/material/paired_bishops.py)
+
+### Rook exchanges and the pawn race in Petrov–Carlsen
+
+At `master-00024:54` and 56 T1 offers Rb5 with ...Rxb5 Bxb5. At ply 54 Rb5 minus d5 changes from +0.13 to −3.88 with Ba5, while Be2 retains the recapture and gives +0.75. At plies 64, 68 and 70 a similar exchange on c8 is possible because Ba6 covers c8 too. Moving the bishop to a5 reverses Rc8 versus Rc4 (+0.23 to −0.33), Rc8+ versus h4 (+0.33 to −4.29) and Rc8+ versus Rc5 (+0.66 to −3.07). In contrast, the earlier ...Re8 position at ply 58 allows Rxe8+ Nxe8. Moving the f6 knight to d7 instead changes Rgc5 minus Rxe8+ from +0.20 to −6.06. Doubling offers ...Rxc8 Rxc8+.
+
+The previous c-file invasion rule kept selecting Rc6. The e6 pawn has pawn cover here. At ply 66 transferring f7 to d5 changes Rc6 minus h4 from −3.33 to +5.56. In the earlier game at `master-00020:79` adding pawn cover on f2 changes ...Rc3 minus ...Qa7 from +0.66 to −0.82. The [invasion rule](rules/material/third_rank_invasion.py) checks for that cover.
+
+At plies 65 and 67 h3 → h4 reverses ...g5 versus ...Ne4 (+0.23 to −2.28) and ...g5 versus ...Ne8 (+0.30 to −2.48). At ply 66 T1 plays h4 itself, enabling ...g5 hxg5. Moving Rc4 to c5 where the rook already covers g5 changes Rc8 minus h4 from −1.04 to +1.23. Moving back to c4 at ply 64 changes it from +1.34 to −0.90. This is a partial explanation. Moving the rook to c3 at ply 66 also favors Rc8 (+0.44).
+
+At plies 77 and 87 ...Ne4 attacks f2 and g3, joining the rook on b3. Relocating f2 to a2 makes ...Rxg3 the top choice and reverses ...Ne4 versus ...Rb2+ from +0.13 and +0.22 to −4.45 and −4.62. The [ending rules](rules/rook_and_minor.py) use legal exchanges, checks and pawn coverage across these positions.

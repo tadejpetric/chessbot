@@ -15,6 +15,9 @@ def invade_from_c_file(context):
     pawns = board.pieces_mask(chess.PAWN, not us) & third
     if not pawns & chess.BB_FILE_E:
         return
+    target = chess.lsb(pawns & chess.BB_FILE_E)
+    if board.attackers_mask(not us, target) & board.pawns:
+        return
     for move in context.query(moves_by(chess.ROOK, from_mask=chess.BB_FILE_C, to_mask=third, capture=False)):
         end = move.to_square
         child = context.child(move)
@@ -38,8 +41,7 @@ def invade_from_c_file(context):
 def attack_pawn_from_c_file(context, moves):
     for move, pawn, lines in invade_from_c_file(context):
         yield Explanation(move, "rook_enters_third_rank_from_c_file_attacking_e_pawn",
-                          ("The rook enters on the c-file, attacking the e-pawn from the side"
-                           " without losing material on the entry square.",),
+                          ("The rook enters safely on the c-file. No pawn guards the e-pawn against the attack from the side.",),
                           bindings=(("pawn", pawn),), lines=lines)
 
 
