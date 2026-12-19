@@ -3,6 +3,7 @@
 import chess
 
 from dataloader import replay
+from rules import analyze
 from rules.geometry import line_san
 from tests.queue_case import QueueCase
 
@@ -39,3 +40,45 @@ class HitzgerovaTests(QueueCase):
     def test_open_d_file_requires_removing_knight_recapture(self):
         self.witness(24, "d4e5", "central_exchange_exposes_queen_on_open_d_file",
                      {chess.A5: None, chess.C6: "n"}, {"dxe5 dxe5 Rd1"})
+
+    def test_interposition_and_queen_cover_change_the_break(self):
+        self.witness(26, "f1d1", "rook_attacks_queen_without_knight_block_against_center",
+                     {chess.A5: None, chess.C4: "n"}, {"Rd1 Qxd1+ Bxd1"})
+        self.witness(34, "c3c4", "c_pawn_challenges_b_pawn_with_recapture_against_knight",
+                     {chess.E7: None, chess.E6: "q"}, {"c4 Nxc4 bxc4"})
+        self.witness(36, "b3b4", "lock_b_pawns_clearing_bishop_recapture_on_edge",
+                     {chess.C2: None, chess.B1: "B"}, {"b4 bxa4 Bxa4"})
+
+    def test_queen_must_survive_the_recapture(self):
+        feature = "bishop_takes_central_knight_with_queen_recapture"
+        self.assertFeature(replay("master-00005:24"), "e3d4", feature)
+        board = replay("master-00022:49")
+        self.assertNotIn(feature, {match.rule for match in analyze(board).matches})
+        for step in ("Bxd5", "cxd5", "Qxd5", "Rxd5"):
+            board.push_san(step)
+
+    def test_knight_route_to_three_targets(self):
+        feature = "knight_routes_to_bishop_and_two_pawns"
+        for ply in (50, 52, 54, 56):
+            board = replay(f"master-00022:{ply}")
+            for control in ({chess.D3: "P"}, {chess.C5: None, chess.A7: "b"},
+                            {chess.B4: None, chess.B5: "p"}):
+                self.assertFeature(board, "f3e1", feature, control)
+            self.assertFeature(board.mirror(), "f6e8", feature)
+        # One possible continuation allowing the route.
+        board = replay("master-00022:54")
+        for step in ("Ne1", "Bxd5", "Rxd5", "Nb7", "Nd3"):
+            board.push_san(step)
+        self.assertTrue({chess.C5, chess.B4, chess.E5} <= set(board.attacks(chess.D3)))
+
+    def test_pin_and_intermediate_check(self):
+        self.assertQueueLine("master-00022:60", [
+            ("e2g4", "e2g4", "pawn_guarded_queen_pins_pawn_attacking_knight",
+             {chess.G8: None, chess.H8: "k"}),
+            ("g8h8", "g8h8", "king_unpins_pawn_attacking_queen_guarded_knight",
+             {chess.G4: None, chess.E2: "Q"}),
+            (None, "f5h6", "knight_uncovers_queen_trade_with_check_in_reserve",
+             {chess.D8: None, chess.E8: "r"}),
+        ])
+        self.witness(64, "h6f7", "knight_forks_king_and_rook_before_pawn_takes_queen",
+                     {chess.H3: None, chess.H2: "P"}, {"Nxf7+ Kg7 hxg4", "Nxf7+ Kg8 hxg4"})

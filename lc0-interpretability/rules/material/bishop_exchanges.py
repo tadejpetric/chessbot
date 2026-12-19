@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import play
+from ..geometry import exchange_on, play
 from ..queries import CENTER, moves_by
 from ..registry import rule
 
@@ -21,7 +21,10 @@ def minor_exchange_center_with_queen_recapture(context):
         square = chess.BB_SQUARES[land]
         child = context.child(move)
         for take in child.generate_legal_captures(from_mask=enemy_pawns, to_mask=square):
-            for reply in play(child, take).generate_legal_captures(from_mask=own_queens, to_mask=square):
+            after = play(child, take)
+            for reply in after.generate_legal_captures(from_mask=own_queens, to_mask=square):
+                if exchange_on(play(after, reply), land)[0] > 0:
+                    continue
                 yield Explanation(
                     move, "bishop_takes_central_knight_with_queen_recapture",
                     ("The bishop exchanges the central knight, leaving the queen available to retake the pawn.",),

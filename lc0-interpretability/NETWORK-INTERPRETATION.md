@@ -185,3 +185,22 @@ For a separate check, replay each game 6–21 with the last committed version be
 At `master-00022:6` T1 castles (74%). After the knight takes e4, T1 selects Re1 (76%) and answers ...Nd6 with Nxe5 (78%). The [development rules](rules/opening/spanish_development.py) verify the immediate rook chase. In the played Qe2 line the queen guards e4 but blocks the rook. Black's bishop can attack f2 through d4 or reinforce e5. The Bc5 minus Bd6 logit margin is +1.91 at ply 7 and −1.84 at ply 9 after ...a6 Ba4. Undoing just ...a6 in the current planes at ply 9 gives +0.61. The rule checks the availability of a supported ...b5 chase against the bishop attacking the sole knight defender. That is one interpretation of the joint effect of the two moves.
 
 At ply 16 d4 minus d3 is +1.79. Returning c3 to c2 gives −3.96 and returning Qe2 to d1 gives −1.33. The c-pawn can replace the d-pawn and the queen guards e4. At ply 20 a4 joins the queen against b5. By ply 24 T1 prefers dxe5 to axb5 (+0.73). Returning the knight on a5 to c6 restores ...Nxe5 and reverses the order (−0.89). In the unedited position T1's next two choices are ...dxe5 and Rd1, attacking the queen. All board edits here keep the past snapshots and auxiliary planes fixed.
+
+### Why retreat a knight to e1?
+
+The same knight can play Ne1 at four successive White roots in Hitzgerova–Carlsen. From e1 it can go to d3, attacking the bishop on c5 and both b4 and e5. One continuation in the T1 policy is Ne1 Bxd5 Rxd5 Nb7 Nd3 at ply 54. The [route rule](rules/material/knight_routes.py) checks for a guarded fork square and a safe route after a pass. It does not assume the opponent will allow the maneuver.
+
+Run `python knight_route_probe.py` with the local T1 checkpoint. The entries are Ne1 minus Nh4 logit margins. The two middle pairs compare a current-board edit with replacing just the d3 → e1 message from the edited run in block 10 head 0. I chose the head after scanning that edge across blocks and heads at ply 54. The last column uses the message from a control edit h3 → h2.
+
+| Ply | Original | Bc5 → a7 | Message | b4 → b5 | Message | Control message |
+|---|---:|---:|---:|---:|---:|---:|
+| 50 | 4.083 | 0.348 | 2.349 | 0.302 | 2.430 | 4.022 |
+| 52 | 3.792 | −0.082 | 2.432 | −0.040 | 2.452 | 3.753 |
+| 54 | 2.141 | −0.321 | 1.139 | −0.427 | 1.178 | 2.108 |
+| 56 | 2.280 | −0.387 | 1.296 | −0.747 | 1.224 | 2.264 |
+
+Blocking d3 with a white pawn at ply 54 gives −0.157 and swapping its message gives +0.960. This supports a contribution from a future destination to the current choice. The single message leaves Ne1 ahead in all four positions. The roots share most pieces and are closely related.
+
+### A check before recapturing
+
+After the played Nh4, ...g6 chases the knight once it reaches f5. Qg4 pins the g-pawn, ...Kh8 unpins it, and Nh6 opens the queen diagonal. At `master-00022:62`, moving the rook from d8 to e8 changes Nh6 minus Nfe3 from +0.89 to −4.42. In the actual ...Qxg4 position T1 prefers Nxf7+ (88%) over Nxg4 (6%). The knight forks king and rook, with hxg4 available after either king move. Returning h3 to h2 removes this resource and changes Nxf7+ minus Nxg4 from +2.62 to −0.88. The [intermezzo rule](rules/material/knight_intermezzo.py) verifies both branches. It does not claim that White wins a rook. After ...Kg7 hxg4, T1 selects ...Kxf7.
