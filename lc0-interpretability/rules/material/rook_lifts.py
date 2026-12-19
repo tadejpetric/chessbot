@@ -77,3 +77,99 @@ def rook_attacks_queen_in_front_of_own_pawn(context, moves):
                     yield Explanation(move, "rook_swings_in_front_of_edge_pawn_attacking_queen_under_queen_cover",
                                       ("The rook swings to the wing, attacking the queen and defending the edge pawn."
                                        " The friendly queen can recapture.",), lines=((move, take, back),))
+
+
+@rule(moves=moves_by(chess.ROOK, from_mask=chess.BB_CORNERS, capture=False, to_mask=chess.BB_BACKRANKS))
+def corner_rook_prepares_invasion(context, moves):
+    board = context.board
+    us = board.turn
+    seventh = chess.BB_RANK_7 if us else chess.BB_RANK_2
+    pawns = board.pieces_mask(chess.PAWN, not us) & seventh
+    if chess.popcount(pawns) < 3:
+        return
+    for move in moves:
+        end = move.to_square
+        child = context.child(move)
+        for pawn in chess.scan_forward(child.attacks_mask(end) & pawns):
+            if child.is_attacked_by(not us, pawn) or context.captures_on_landing(move):
+                continue
+            # Check both directions on the seventh. A nearer piece can
+            # screen either of the remaining pawns.
+            ready = play(child, chess.Move.null())
+            take = chess.Move(end, pawn)
+            if not ready.is_legal(take):
+                continue
+            after = play(ready, take)
+            if chess.popcount(after.attacks_mask(pawn) & pawns) == 2:
+                yield Explanation(move, "corner_rook_aims_at_loose_pawn_between_two_seventh_rank_targets",
+                                  ("A loose pawn offers the corner rook entry between two further pawns on the seventh rank.",),
+                                  bindings=(("pawn", pawn),))
+
+
+@rule(moves=moves_by(chess.QUEEN, capture=False))
+def evade_rook_covering_seventh(context, moves):
+    board = context.board
+    us = board.turn
+    home = chess.BB_RANK_2 if us else chess.BB_RANK_7
+    enemy = chess.BB_RANK_7 if us else chess.BB_RANK_2
+    king = board.king(not us)
+    if king is None:
+        return
+    for move in moves:
+        start, end = move.from_square, move.to_square
+        rooks = board.attackers_mask(not us, start) & board.rooks
+        if not rooks or not chess.BB_SQUARES[end] & home or context.captures_on_landing(move):
+            continue
+        targets = context.child(move).attacks_mask(end)
+        shelter = targets & board.pieces_mask(chess.PAWN, not us) & enemy & chess.BB_KING_ATTACKS[king]
+        if not shelter:
+            continue
+        for pawn in chess.scan_forward(targets & board.pieces_mask(chess.PAWN, us) & home):
+            if board.attackers_mask(not us, pawn) & rooks:
+                yield Explanation(move, "queen_evades_rook_guarding_its_pawn_target_and_aiming_at_shelter",
+                                  ("The queen escapes the rook, covers its target and attacks a pawn beside the opposing king.",),
+                                  bindings=(("pawn", pawn), ("shelter", chess.lsb(shelter))))
+
+
+@rule(moves=moves_by(chess.PAWN, capture=False))
+def pawn_backs_advanced_rook(context, moves):
+    board = context.board
+    us = board.turn
+    fifth = chess.BB_RANK_5 if us else chess.BB_RANK_4
+    rooks = board.pieces_mask(chess.ROOK, us) & fifth
+    if not rooks:
+        return
+    for move in moves:
+        end = move.to_square
+        guards = chess.BB_PAWN_ATTACKS[us][end] & rooks
+        rank = chess.BB_RANKS[chess.square_rank(end)]
+        adjacent = chess.BB_KING_ATTACKS[end] & rank & board.pieces_mask(chess.PAWN, us)
+        if guards and adjacent and not context.captures_on_landing(move):
+            yield Explanation(move, "pawn_joins_neighbor_to_support_fifth_rank_rook",
+                              ("The pawn advances beside a friendly pawn and supports the rook on the fifth rank.",),
+                              bindings=(("rook", chess.lsb(guards)), ("pawn", chess.lsb(adjacent))))
+
+
+@rule(moves=moves_by(chess.QUEEN, capture=False, from_mask=chess.BB_BACKRANKS))
+def queen_connects_rook_and_pawn_chain(context, moves):
+    board = context.board
+    us = board.turn
+    fifth = chess.BB_RANK_5 if us else chess.BB_RANK_4
+    rooks = board.pieces_mask(chess.ROOK, us) & fifth
+    if not rooks:
+        return
+    for move in moves:
+        end = move.to_square
+        targets = context.child(move).attacks_mask(end)
+        if not targets & rooks or context.captures_on_landing(move):
+            continue
+        enemy = targets & board.pieces_mask(chess.PAWN, not us)
+        if not enemy:
+            continue
+        pawns = targets & board.pieces_mask(chess.PAWN, us)
+        for base in chess.scan_forward(pawns):
+            if chess.BB_PAWN_ATTACKS[us][base] & pawns:
+                yield Explanation(move, "queen_covers_fifth_rank_rook_and_both_pawns_in_chain",
+                                  ("The queen attacks a pawn while defending the advanced rook and both pawns in the chain.",),
+                                  bindings=(("rook", chess.lsb(targets & rooks)), ("base", base),
+                                            ("target", chess.lsb(enemy))))

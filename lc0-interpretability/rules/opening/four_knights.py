@@ -71,6 +71,13 @@ def knight_challenges_bishop_and_knight(context, moves):
         attacked = targets & board.attackers_mask(not us, start) & board.bishops
         if not attacked:
             continue
+        # The bishop need not retreat or wait for the knight trade when
+        # the jump uncovers a bishop exchange attacking our queen.
+        child = context.child(move)
+        if any(chess.between(swap.from_square, swap.to_square) & chess.BB_SQUARES[start]
+               and play(child, swap).attacks_mask(swap.to_square) & board.pieces_mask(chess.QUEEN, us)
+               for swap in child.generate_legal_captures(from_mask=attacked, to_mask=board.bishops)):
+            continue
         for take in context.captures_on_landing(move):
             if board.piece_type_at(take.from_square) != chess.KNIGHT:
                 continue
