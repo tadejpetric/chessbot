@@ -81,10 +81,12 @@ def rook_backs_queen_attack(context, moves):
     for move in moves:
         end = move.to_square
         file = chess.BB_FILES[chess.square_file(end)]
-        queens = context.child(move).attacks_mask(end) & file & board.pieces_mask(chess.QUEEN, us)
+        child = context.child(move)
+        queens = child.attacks_mask(end) & file & board.pieces_mask(chess.QUEEN, us)
         for queen in chess.scan_forward(queens):
-            if (not file & board.pawns and board.attacks_mask(queen) & file & chess.BB_KING_ATTACKS[king]
-                    and not context.captures_on_landing(move)):
+            flights = child.attacks_mask(queen) & file & chess.BB_KING_ATTACKS[king]
+            if (not file & board.pawns and not context.captures_on_landing(move)
+                    and any(chess.between(end, square) & chess.BB_SQUARES[queen] for square in chess.scan_forward(flights))):
                 yield Explanation(move, "rook_backs_queen_beside_enemy_king",
                                   ("The rook backs a queen controlling a flight along an open file.",),
                                   bindings=(("queen", queen),))

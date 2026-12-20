@@ -139,6 +139,8 @@ def pawn_makes_flight_under_queen_cover(context, moves):
     king = board.king(us)
     if not board.queens or not chess.BB_SQUARES[king] & chess.BB_BACKRANKS:
         return
+    if any(board.generate_legal_moves(from_mask=chess.BB_SQUARES[king], to_mask=~chess.BB_BACKRANKS)):
+        return  # The king already has an exit from the back rank.
     for move in moves:
         if chess.square_distance(king, move.from_square) != 1:
             continue

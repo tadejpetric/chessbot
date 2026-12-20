@@ -359,3 +359,21 @@ python policy_probe.py master-00025:35 Kg8 e5 f3d2 f3e1 d3e2 d3b5 f3B --patch 2 
 | Bf3 instead of Nf3 | −3.402 | −1.770 | +1.276 | b6 |
 
 The f3 swaps after block 2 transfer the direction of the preference both ways. Moving the bishop off d3 removes the second target of the fork while keeping ...Kg8 first. The rule therefore checks the attack on a defender of the chasing pawn, keeping both captures in the witness when a fork occurs. The six-move line is one explanation compatible with the controls. The swaps alone do not establish that T1 represents that whole variation.
+
+### Rook first, knight second
+
+At `master-00025:45` ...Kg8 attacks the undefended f7 rook. Moving it to f6 reverses ...Kg8 minus ...Nc6 from +0.32 to −3.41. Qf2 then protects it from the king, and ...Qe8 adds a second attacker. If the queen is already on e8 at ply 46, Qf2 minus Rf6 changes from +0.50 to −5.72. [Rook defense](rules/material/rook_beside_king.py)
+
+The game continued ...Nc6. At ply 48 T1 gives Qf4 74%. On the leading line Qf4 Nxe5, the obvious Qxe5 allows ...Kxf7 (93%). T1 prefers Rxh7 (57%) and after ...Kxh7 it takes the knight with Qxe5 (88%). The code also finds the legal alternative Rg7+ Kxg7 Qxe5+. The king can decline the offer. This is a tactical possibility, not a forced continuation.
+
+```sh
+python policy_probe.py master-00025:48 Qf4 Nd4 c6b8 c6c4 c6e7 e5 h7 --patch 2 c6 --model results/queue-readout.json
+```
+
+Qf4 minus Nd4 changes from +3.531 to −0.657 when the knight returns to b8. Moving the edited c6 state after block 2 into the original gives −0.216, with +1.058 for the reciprocal patch. Moving the knight to c4 preserves its jump to e5 and gives +3.06. Removing the pawn on e5 also retains Qf4 (+1.58), as does removing h7 (+2.89). Both T1 and Python choose Qf4 in all three controls and Nd4 with the knight on b8. Moving it to e7 instead opens a difference. T1 chooses Qf6 with the d8 queen blocked, and Python chooses Nd4.
+
+After the played Rf6 the knight wins e5 with an attack on the bishop. It also threatens ...Nxg4 forking the queen and rook. At ply 50 Be2 minus Ba6 is +4.27. Removing g4 keeps Be2 first (+2.62), since ...Ng4 is still a fork. Moving h2 to h3 covers g4 and puts Ba6 first (−0.13). Python also drops the [defensive feature](rules/material/fork_after_chase.py) then, though its leading alternatives tie. Moving h2 to h4 keeps Be2 first (+4.74).
+
+At ply 51 ...Qe7 attacks the rook, opens the back rank for ...Rf8 and keeps ...Qxf8 available. With Qf2 on c2 T1 simply takes on f6. The g-pawn can add cover on f6. At ply 53 ...Nf7 blocks the rook and controls g5. Moving h7 to h6 puts the pawn in control of that square and reverses ...Nf7 versus ...Kg7 from +2.06 to −4.69. [File contest](rules/material/file_contest.py)
+
+A control on a previous game also helped interpret the rook position. At `master-00015:64` h3 opens the king's only exit from the back rank. Moving Bc6 to d7 uncovers g2 and changes h3 minus Re4 from +5.49 to −1.72. Moving the bishop to b7 keeps g2 covered and the margin at +5.02. In the new game g2 is vacant and safe, so this reason to advance the h-pawn does not apply.
