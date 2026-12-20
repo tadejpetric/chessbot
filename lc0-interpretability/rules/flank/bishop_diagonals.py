@@ -44,29 +44,30 @@ def wing_gambit_opens_diagonal_for_remaining_bishop(context):
     if bishops != chess.SquareSet(chess.BB_SQUARES[bishop]):
         return
     source = chess.square(1, pawn_rank)
-    edge = chess.square(0, pawn_rank)
     move = chess.Move(source, source + 2 * step)
-    if (board.piece_at(source) != chess.Piece(chess.PAWN, color)
-            or board.piece_at(edge) != chess.Piece(chess.PAWN, color) or not board.is_legal(move)):
+    if board.piece_at(source) != chess.Piece(chess.PAWN, color) or not board.is_legal(move):
         return
     child = context.child(move)
-    opposing_pawns = child.pieces_mask(chess.PAWN, not color)
-    contested = chess.BB_PAWN_ATTACKS[color][move.to_square] & opposing_pawns & chess.BB_FILE_C
-    challenge = chess.Move(edge, edge + step)
-    for square in chess.scan_forward(contested):
-        take = chess.Move(square, move.to_square)
-        if not child.is_legal(take):
-            continue
+    for take in child.generate_legal_captures(from_mask=child.pawns & chess.BB_FILE_C,
+                                              to_mask=chess.BB_SQUARES[move.to_square]):
         replied = play(child, take)
-        if replied.is_legal(challenge):
-            after = play(replied, challenge)
-            acceptance = chess.Move(move.to_square, challenge.to_square)
-            recapture = chess.Move(bishop, challenge.to_square)
-            if after.is_legal(acceptance) and play(after, acceptance).is_legal(recapture):
-                yield Explanation(
-                    move, "wing_gambit_opens_diagonal_for_remaining_bishop",
-                    ("The b-pawn challenges the opposing c-pawn and opens a path for the bishop.",
-                     "If the pawn accepts both offers, the bishop recaptures on the opened diagonal."),
-                    bindings=(("bishop", bishop), ("opposing_pawn", square)),
-                    lines=((move, take, challenge, acceptance, recapture),),
-                )
+        develop = chess.Move(bishop, source)
+        if not replied.is_legal(develop):
+            continue
+        faced = play(replied, develop)
+        # Once the c-pawn leaves the rank, the queen can attack it
+        # along that rank from the bishop's long diagonal.
+        ready = play(faced, chess.Move.null())
+        posts = (faced.attacks_mask(source) & chess.BB_RANKS[chess.square_rank(move.to_square)]
+                 & (chess.BB_FILE_D | chess.BB_FILE_E))
+        for queen in ready.generate_legal_moves(from_mask=ready.queens, to_mask=posts):
+            after = play(ready, queen)
+            if ready.is_capture(queen) or not after.attacks_mask(queen.to_square) & chess.BB_SQUARES[move.to_square]:
+                continue
+            yield Explanation(
+                move, "wing_gambit_opens_diagonal_for_remaining_bishop",
+                ("If the c-pawn takes, the bishop can develop on the long diagonal."
+                 " It supports a central queen move attacking that pawn along the opened rank.",),
+                bindings=(("bishop", bishop), ("queen_post", queen.to_square)),
+                lines=((move, take, develop),),
+            )

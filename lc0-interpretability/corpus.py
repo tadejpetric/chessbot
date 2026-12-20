@@ -1,6 +1,7 @@
 """Collect checkpoint labels, fit sparse rule weights and measure fidelity on replayed PGNs."""
 
 import argparse
+from collections import Counter
 from contextlib import closing
 from dataclasses import asdict
 import hashlib
@@ -246,11 +247,15 @@ def training_snapshot(db, version):
 
 def prioritize_moves(model, training_examples):
     """Keep good alternatives and correct clear ranking errors in the policy readout."""
+    fitted = model.policy.copy()
+    counts = Counter()
     comparisons = []
     margin = 0.15
     score = model.policy_score
     for target, features, _, _, _ in training_examples:
         peak = max(target.policy.values())
+        for terms in features.moves.values():
+            counts.update(terms.keys())
         good, others = [], []
         for move, prior in target.policy.items():
             group = good if peak - prior <= 0.03 else others
@@ -325,6 +330,80 @@ def prioritize_moves(model, training_examples):
         if iteration % 32 == 31 and all(max(map(score, good)) > max(map(score, others)) + 1e-6
                                         for good, others, _, _ in comparisons if others):
             break
+
+    if model.policy != fitted:
+        refine_policy(model, fitted, counts, comparisons, margin=0.15)
+
+
+def refine_policy(model, fitted, counts, comparisons, margin):
+    """Retract unnecessary ranking corrections while retaining the chosen moves.
+
+    Once an acceptable winner has been found, the comparisons against
+    individual rivals are linear inequalities. Use Hildreth's projection
+    algorithm on them. Each multiplier tracks how much of a correction
+    remains necessary after other rules have changed. The squared distance
+    from the initial fit charges once per move using each coefficient.
+    """
+    constraints = {}
+    for good, others, preferred, _ in comparisons:
+        winner = max(good, key=model.policy_score)
+        if preferred and model.policy_score(preferred) >= model.policy_score(winner) - margin:
+            winner = preferred
+        for rival in others + good:
+            if rival == winner:
+                continue
+            diff = winner.copy()
+            for name, value in rival.items():
+                diff[name] = diff.get(name, 0.) - value
+            terms = tuple((name, value, value / counts[name]) for name, value in sorted(diff.items()) if value)
+            if terms:
+                constraints[terms] = sum(value * step for _, value, step in terms)
+    if not constraints:
+        return
+    weights = fitted.copy()
+    multipliers = dict.fromkeys(constraints, 0.)
+    active = list(constraints)
+    for iteration in range(1024):
+        if iteration == 256:
+            margin /= 5
+        for terms in active:
+            shortfall = margin
+            for name, value, _ in terms:
+                shortfall -= weights.get(name, 0.) * value
+            previous = multipliers[terms]
+            if shortfall <= 1e-8 and previous == 0.:
+                continue
+            correction = max(-previous, shortfall / constraints[terms])
+            multipliers[terms] += correction
+            for name, _, step in terms:
+                weights[name] = weights.get(name, 0.) + correction * step
+
+        if iteration % 16:
+            continue
+        active = []
+        ordered = True
+        for terms in constraints:
+            gap = sum(weights.get(name, 0.) * value for name, value, _ in terms)
+            if gap < margin or multipliers[terms]:
+                active.append(terms)
+            if gap <= 1e-6:
+                ordered = False
+        # A first sweep may already produce the right order but leave
+        # stale multipliers on constraints made slack later in the sweep.
+        if ordered and iteration:
+            break
+
+    # Competing near ties can make the preferred inequalities incompatible.
+    # Only use a refinement that still beats every unacceptable alternative.
+    def score(terms):
+        return sum(weights.get(name, 0.) * value for name, value in terms.items())
+
+    for good, others, _, _ in comparisons:
+        scores = list(map(score, good))
+        best = max(scores)
+        if scores.count(best) > 1 or (others and best <= max(map(score, others)) + 1e-6):
+            return
+    model.policy = weights
 
 
 def save_model(path, data):

@@ -421,3 +421,19 @@ python policy_probe.py master-00026:17 Bb7 Nc6 e5f3 e5a4 e5 c3b1 c2d1 d3e2 --pat
 ```
 
 At 17 immediate ...Nc6 allows Nxc6 without a recapture. T1 follows ...Bb7 O-O Nc6 Nxc6 Bxc6. Moving Ne5 to f3 changes the margin from +5.721 to −2.256. Swapping in the edited e5 state changes the original to −2.343, and the reciprocal patch gives +3.984. Moving the knight to a4 or removing it gives −3.501 or −1.446. Both policies switch to ...Nc6 in all three edits. Moving Qc2 to d1 or Bd3 to e2 retains ...Bb7. With Nc3 on b1, T1 favors ...Bd6 overall while Python still prefers ...Bb7.
+
+### Who challenges the outpost
+
+In `master-00026:19`, ...Bd6 attacks Ne5 while keeping the exchange Bxa6 Nxa6 available. After the played ...Bxd3 Qxd3 T1 chooses ...Qd6. The queen also guards d5 and prepares ...Nc6. Removing Ba6 and replacing Bd3 with the queen from c2 at 19, with the original history, changes ...Bd6 minus ...Qd6 from +0.75 to −1.79. Both policies switch to ...Qd6. At 21 removing d5 changes ...Qd6 minus ...Qc7 from +1.01 to −0.03. Returning b6 to b7 gives the c6 square a pawn guard and both policies switch to ...Nc6. [Outpost and development rules](rules/material/central_outpost.py)
+
+At 22 b3 allows ...c4 bxc4 against a chase of the queen. After the f-pawn advances, Bd2 also opens a route around the pawn chain. Following T1 at 24 gives Bd2 Rad8 Be1 Qb7 Bh4, attacking Nf6. This is a reason for Bd2 even before deciding which rook will come to c1.
+
+```sh
+python policy_probe.py master-00026:22 b3 Bd2 f2f3 f2f4 b8c6 f2f4,b8c6 d3d1 --patch 2 f2 --model results/queue-readout.json
+```
+
+Moving the f-pawn to f3 or f4 changes the margin from +1.530 to −1.746 or −1.072. Patching the edited f2 state after block 2 into the original gives −0.544 and −0.512. Reciprocal patches give −0.122 and +0.489. Both policies switch to Bd2 on the f3 edit. With f4 alone T1 favors dxc5 overall, though it still puts Bd2 ahead of b3. With the f4 and Nc6 edits together both choose Bd2. At 25 ...Rad8 puts the rook opposite the queen through two locked pawns. Moving Qd3 to c2 changes ...Rad8 minus ...cxd4 from +2.95 to −0.74, while Qd1 keeps +2.86. Both switches transfer.
+
+Rechecking the [wing gambit](rules/flank/bishop_diagonals.py) in `master-00004:23` gave a different explanation for ...b5. After cxb5, T1 gives ...Bb7 65% and the previously modeled ...a6 11%. Its leading continuation Ne5 Qd5 f3 Qxb5 uses the clearance of the fifth rank and the bishop's support of d5. Moving c7 to c6 blocks the diagonal. Moving Qd8 to e7 removes the queen route. Both edits switch T1 to ...b6. In the new game the analogous two-square advance lacks this plan.
+
+A replay of `master-00002:6` illustrates a difference between the immediate capture and the chase. T1 follows c4 Nb6 exd6. Putting the knight on b6 before White moves changes c4 minus exd6 from +1.947 to −4.866. Swapping the d5 state after block 2 into the original gives −4.160, while the reciprocal patch gives +0.546. The ranking fit now includes this earlier position as well as the previous example of the c-pawn chase.

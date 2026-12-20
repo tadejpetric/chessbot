@@ -51,3 +51,16 @@ class PolicyRankingTests(unittest.TestCase):
                                  (Prediction({"b": .9, "c": .1}, [], None), second, None, None, None)])
         self.assertGreater(model.policy["capture"], 0.)
         self.assertGreater(model.policy["guard"], model.policy["capture"])
+
+    def test_stricter_comparison_replaces_earlier_correction(self):
+        # The first comparison asks for x >= .15. The second requires
+        # x - y >= .15 and makes that first correction unnecessary.
+        # Minimize 2*x*x + (y-.5)**2 because two moves carry x.
+        target = Prediction({"a": .9, "b": .1}, [], None)
+        first = Features({"a": {"x": 1.}}, {})
+        second = Features({"a": {"x": 1.}, "b": {"y": 1.}}, {})
+        for examples in ((first, second), (second, first)):
+            model = Readout(policy={"y": .5})
+            prioritize_moves(model, [(target, f, None, None, None) for f in examples])
+            self.assertAlmostEqual(model.policy["x"], .65 / 3)
+            self.assertAlmostEqual(model.policy["y"], .65 / 3 - .15)

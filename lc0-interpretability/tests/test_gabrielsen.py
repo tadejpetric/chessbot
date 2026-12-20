@@ -52,3 +52,48 @@ class GabrielsenTests(QueueCase):
         board.set_piece_at(chess.F3, board.remove_piece_at(chess.E5))
         self.assertFeature(board, "b8c6", "knight_develops_to_join_pawn_attack_on_center",
                            {chess.F3: None, chess.E5: "N"})
+
+    def test_after_the_bishop_exchange_the_queen_can_cover_c6(self):
+        board = replay("master-00026:19")
+        feature = "bishop_attacks_outpost_keeping_other_bishop_exchange"
+        analysis = self.assertFeature(board, "e7d6", feature, {chess.E5: None, chess.F3: "N"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "Bd6 Bxa6 Nxa6")
+        board.push_san("Bxd3")
+        board.push_san("Qxd3")
+        feature = "queen_attacks_outpost_and_covers_knight_development_against_guard"
+        self.assertFeature(board, "d8d6", feature, {chess.B6: None, chess.B7: "p"})
+        self.assertFeature(board.mirror(), "d1d3", feature)
+
+    def test_bishop_route_becomes_available_after_the_f_pawn_moves(self):
+        board = replay("master-00026:22")
+        chase = "pawn_opens_bishop_and_can_capture_queen_chasing_pawn"
+        analysis = self.assertFeature(board, "b2b3", chase, {chess.D3: None, chess.D1: "Q"})
+        witness, = [e for e in analysis.matches if e.rule == chase]
+        self.assertEqual(line_san(board, witness.lines[0]), "b3 c4 bxc4")
+        route = "bishop_defends_knight_with_route_around_pawns_to_attack_other_knight"
+        board.set_piece_at(chess.F3, board.remove_piece_at(chess.F2))
+        analysis = self.assertFeature(board, "c1d2", route, {chess.F3: None, chess.F2: "P"})
+        witness, = [e for e in analysis.matches if e.rule == route]
+        self.assertEqual(dict(witness.bindings), {"via": chess.E1, "post": chess.H4})
+        board = replay("master-00026:24")
+        self.assertFeature(board, "c1d2", route, {chess.F4: None, chess.F2: "P"})
+        self.assertFeature(board.mirror(), "c8d7", route)
+        for san in ("Bd2", "Rad8", "Be1", "Qb7", "Bh4"):
+            board.push_san(san)
+        self.assertIn(chess.F6, board.attacks(chess.H4))
+
+    def test_wing_gambit_uses_the_cleared_rank(self):
+        board = replay("master-00004:23")
+        feature = "wing_gambit_opens_diagonal_for_remaining_bishop"
+        analysis = self.assertFeature(board, "b7b5", feature, {chess.C7: None, chess.C6: "p"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "b5 cxb5 Bb7")
+        self.assertEqual(dict(witness.bindings)["queen_post"], chess.D5)
+        self.assertFeature(board, "b7b5", feature, {chess.D8: None, chess.E7: "q"})
+
+    def test_rook_joins_a_contested_file_with_queen_behind(self):
+        board = replay("master-00026:25")
+        feature = "rook_lines_up_with_queen_behind_contested_pawn_pair"
+        self.assertFeature(board, "a8d8", feature, {chess.D3: None, chess.C2: "Q"})
+        self.assertFeature(board, "a8d8", feature, {chess.D5: None, chess.D6: "p"})
