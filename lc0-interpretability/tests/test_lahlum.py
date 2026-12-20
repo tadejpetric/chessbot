@@ -65,3 +65,25 @@ class LahlumTests(QueueCase):
         feature = "bishop_capture_adds_pressure_on_knight_defended_center_with_rook_behind"
         self.assertFeature(board, "e7f6", feature, {chess.F3: None, chess.G5: "N"})
         self.assertFeature(board.mirror(), "e2f3", feature)
+
+    def test_open_file_behind_queen_and_closed_central_file(self):
+        board = replay("master-00025:34")
+        feature = "corner_rook_joins_queen_on_open_c_file_preserving_knight_guard"
+        self.assertFeature(board, "a1c1", feature, {chess.C2: None, chess.B2: "Q"})
+        board.remove_piece_at(chess.D4)
+        self.assertFeature(board, "a1d1", "rook_backs_central_piece_preserving_other_rooks_knight_guard",
+                           {chess.D4: "P"})
+
+    def test_central_knight_uncovers_attack_if_bishop_loses_king_cover(self):
+        board = replay("master-00025:36")
+        feature = "central_knight_uncovers_rook_against_bishop_with_pawn_recapture"
+        analysis = self.assertFeature(board, "f3e5", feature, {chess.H8: None, chess.G7: "k"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "Ne5 Bxe5 dxe5")
+
+    def test_rook_recapture_keeps_the_file(self):
+        board = replay("master-00025:42")
+        feature = "rook_recaptures_checking_rook_on_open_file"
+        analysis = self.assertFeature(board, "a1f1", feature, {chess.F3: "P"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual({line_san(board, line) for line in witness.lines}, {"Rxf1", "Bxf1", "Kxf1"})

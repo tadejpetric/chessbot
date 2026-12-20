@@ -336,3 +336,26 @@ A pawn chase changes the ordering even when there is no immediate material gain.
 For a [shared attack signal](rules/material/exchange_balance.py), require a newly attacked non-pawn and an actual profitable capture by the mover if the opponent passes. Discard checks and moves losing the local exchange. Across the 1,698 roots in games 1–24, T1 chose such a pawn attack on a minor piece in 102 of the 349 roots offering one. It chose attacks on queens in 66/333 and attacks on rooks in 65/266. It chose only two of 2,020 moves exposing a stationary queen to an exchange costing at least four points more than the move gained. These frequencies are evidence about relative preferences. A tactic elsewhere can outweigh them.
 
 At plies 30 and 34 the queen and rook can line up on the pawnless c-file. The d-file is closed by d4 and d5. Removing d4 at ply 34 changes Rac1 minus Rad1 from +3.73 to −0.55 and puts Rad1 first. The central rook rule now checks for locked pawns. At ply 28 the e3 pawn also screens the king's diagonal. Moving e3 to e4 changes Kh1 minus Qe1 from −1.45 to +4.94, though Na4 is first overall.
+
+### Rook deployment and the race against the bishop
+
+At `master-00025:28` the queen can guard e3 and c3 from e1 with a route to g3. Returning g6 to g7 changes Qe1 minus Qc2 from +1.36 to −2.26. At ply 30 the rook joins the queen on the open c-file. Moving Qb6 to d8 changes Rac1 minus b5 from +1.02 to −1.10. At ply 31 ...Qc7 permits b5 with the knight on c6 blocking the queens' line. After ...Qd8 the queen instead guards c7. Moving Qc2 to b1 changes ...Qd8 minus ...Qc7 from +2.21 to −0.05. [C-file play](rules/opening/open_c_file.py)
+
+At ply 34 moving the king from g7 to h8 changes Rac1 minus Ne5 from +1.24 to −0.12. The f6 bishop loses the king's cover. Ne5 opens Rf1 against it and allows ...Bxe5 dxe5. Moving the rook to e1 in that edit restores +1.71. The [rook and minor piece rules](rules/material/rook_and_minor_activity.py) leave some differences. With the king on g8 instead T1 still has Rac1 slightly ahead (+0.31). At ply 42 Rxf1 minus Bxf1 is +3.55. A white pawn on f2, f3 or f4 cuts it to +0.80, +0.86 or +0.64.
+
+The [pawn race](rules/defense/pawn_check_race.py) at ply 35 is instructive. Follow T1 after the candidate ...e5 and it chooses g5 e4 gxf6+ Rxf6 Bxe4. The e-pawn forks the bishop and the knight defending g5. White takes with check before answering the fork. After ...Kg8 g5 the bishop has two safe king-covered retreats, g7 and h8. After ...Kh8 g5 it only has g7. Taking away g6 allows ...Kg8 Bxh7+ and flips ...Kg8 minus ...Kh8 from +0.96 to −2.06. Python also penalizes ...Kg8 on that edit but chooses ...e5 overall.
+
+```sh
+python policy_probe.py master-00025:35 Kg8 e5 f3d2 f3e1 d3e2 d3b5 f3B --patch 2 f3 --model results/queue-readout.json
+```
+
+| Current change | T1 margin | Edited f3 into original | Original f3 into edit | T1 and Python first |
+|---|---:|---:|---:|---|
+| Original | +1.894 | +1.894 | +1.894 | Kg8 |
+| Nd2 | −1.900 | −0.171 | +1.733 | b6 |
+| Ne1 | −1.857 | −0.179 | +0.834 | b6 |
+| Be2 | +2.078 | +1.978 | +2.023 | Kg8 |
+| Bb5 | +1.854 | +1.908 | +1.837 | Kg8 |
+| Bf3 instead of Nf3 | −3.402 | −1.770 | +1.276 | b6 |
+
+The f3 swaps after block 2 transfer the direction of the preference both ways. Moving the bishop off d3 removes the second target of the fork while keeping ...Kg8 first. The rule therefore checks the attack on a defender of the chasing pawn, keeping both captures in the witness when a fork occurs. The six-move line is one explanation compatible with the controls. The swaps alone do not establish that T1 represents that whole variation.
