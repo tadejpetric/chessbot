@@ -299,3 +299,17 @@ Three current-board controls distinguish material gain from a single exchange of
 * At `master-00019:70` Kh2 barely leads Rxf1 (+0.02). After Rxf1 Qxe3+ the rook no longer covers the queen. Replacing the queen with a bishop changes the margin to −3.18. Moving the attacking queen from d4 to d5 gives −4.19.
 
 At `master-00014:76` both Rdf1 and Rb1 save the rook. Rdf1 leads by +0.19. Adding one white pawn on f2, f3 or f4 changes that margin to −0.14, −0.22 or −0.19. Rb1 becomes first each time. The rook escape feature checks for a file free of pawns.
+
+### The pawn chain and the delayed recapture in Carlsen–Lahlum
+
+At `master-00025:7` ...Qb6 and ...Nc6 are within one point. Moving b2 to b3 changes ...Qb6 minus ...Nc6 from +0.03 to −2.39. With the queen on b6, ...Nc6 attacks both d4 and e5. At ply 9 returning c3 to c2 changes ...Nc6 minus ...cxd4 from +3.73 to −0.03. At ply 10 White prepares b4 with a3. Returning the queen or knight to its original square changes a3 minus Be2 from +0.69 to −0.26 or −0.23.
+
+At ply 11 ...Nh6 allows Bxh6 gxh6 on the way to f5. Moving g7 to g6 changes ...Nh6 minus ...Bd7 from +0.29 to −1.21, with ...Bg7 first. At ply 12 Bd3 contests f5. Returning the knight to g8 reverses Bd3 minus b4 from +0.61 to −0.39. After the played b4 the c-pawn takes on d4 under queen and knight cover. [Chain rules](rules/opening/advance_front.py)
+
+At ply 14 T1's first choices in sequence are b5 Na5 Bxh6 gxh6 cxd4. The knight on c6 and queen on b6 both guard d4. The [intermediate move](rules/material/delayed_recapture.py) chases one defender and leaves time for an exchange of the other knight before recovering the pawn. The rule checks that the opponent cannot profitably take the trading bishop immediately, which matters when it starts on e3.
+
+```sh
+python policy_probe.py master-00025:14 b5 cxd4 h6g8 c1b2 c1d2 c1e3 b6d8 c6b8 f1e2 --patch 2 h6 --model results/queue-readout.json
+```
+
+With the knight moved from h6 to g8, b5 minus cxd4 changes from +0.695 to −2.947. Inserting that edited h6 state after block 2 into the original changes the margin to −4.209. The reciprocal swap recovers only part of the gap (−1.437). Other edits have little effect through this one token. Moving the c1 bishop to d2 keeps b5 first. Moving it to b2 or e3 puts cxd4 first. So does returning the queen or c6 knight to its starting square. All six changes agree on the top move in Python and T1. With Be2 instead of Bf1 both still prefer b5 over cxd4, but T1 now puts Bxh6 ahead of both.

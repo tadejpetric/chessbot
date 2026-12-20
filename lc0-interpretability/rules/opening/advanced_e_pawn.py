@@ -276,7 +276,7 @@ def queen_backs_active_bishop_and_knight(context, moves):
     for move in moves:
         end = move.to_square
         guarded = context.child(move).attacks_mask(end) & board.occupied_co[us]
-        if (chess.BB_SQUARES[end] & second and guarded & board.bishops & chess.BB_FILE_C
+        if (chess.BB_SQUARES[end] & second and guarded & board.bishops & chess.BB_FILE_C & ~chess.BB_BACKRANKS
                 and guarded & board.knights and not context.captures_on_landing(move)):
             yield Explanation(move, "queen_backs_c_file_bishop_and_knight_from_second_rank",
                               ("The queen develops to support a bishop on the c-file and guard a knight.",),
