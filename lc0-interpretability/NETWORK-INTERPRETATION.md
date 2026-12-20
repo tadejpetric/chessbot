@@ -393,3 +393,17 @@ Removing g5 changes the margin from +0.128 to −3.297. The edited g5 state afte
 After the game continuation Rxf8+ Qxf8 Bxd7, a [checking queen trade](rules/material/queen_trade.py) preserves ...exd4. T1 follows ...Qxf2+ Kxf2 exd4, with 92% for the final capture. If ...exd4 comes first it favors Be6+ Kg7 Qb2. Moving Nd6 to b5 changes ...Qxf2+ minus ...exd4 from +0.31 to −0.91. Now Bxb5 is possible after the pawn takes, and the alternative ...Nxd4 after exchanging queens wins less locally than ...exd4 before the trade.
 
 Replaying the earlier games exposed a competing counterattack at `master-00013:5` and `master-00016:5`. T1's line is ...d4 exf6 dxc3 fxg7 cxd2+ Qxd2 Qxd2+ Bxd2 Bxg7. The [cross-capture rule](rules/material/cross_captures.py) also checks dxc3 or bxc3 instead of fxg7 and finds ...gxf6. With the white knight on a3 instead of c3, the margin of ...d4 over ...Nfd7 falls from +1.406 to −5.790. Putting that c3 state after block 2 into the original board gives −5.464. The reciprocal patch reaches only −1.736. Python's legal exchange witness can use Kxd2 in place of Bxd2.
+
+### Preparing the king advance in a minor ending
+
+At `master-00025:67` the bishop covers f7 and the g5 pawn covers f6. The king can go via f8 to e7. With the pawn on g4, f6 opens and T1 switches from ...Kf8 to ...Kg7 (+0.75 to −0.54). Python then ties the two routes.
+
+At ply 69 ...Nb5 attacks a3 and d4. Moving the pawn back to a2 reverses ...Nb5 versus ...Ke7 from +1.382 to −0.223. Patching the edited a3 state after block 2 into the original gives −0.635, the reciprocal patch +0.502. Both policies switch to ...Ke7. Only T1 keeps ...Nb5 with d4 on d3. At 70 Bxd5 creates a passed pawn, though the knight can take it. T1 prefers ...Nxa3, removing the guard of b4. With b4 on b3 both policies switch to ...Nxd4. [Pawn targets](rules/minor_endings.py)
+
+```sh
+python policy_probe.py master-00025:72 Be4 Ke3 h4 h4h3 d4b5 d4 b4b3 b4 a3 g5 --patch 2 d4 --model results/queue-readout.json
+```
+
+With the knight on d4 the first continuation after Ke3 is ...Nc2+ Kd3 Nxa3. After the second check T1 follows ...Nf5+ Kf4 Nxh4. Be4 covers both c2 and f5. The [bishop and knight rules](rules/bishop_knight_endings.py) check for legal pawn wins after the king's approach and for bishop captures on both jump squares. Removing h4 changes Be4 minus Ke3 from +1.417 to −2.183. Removing Nd4 gives −1.040. Patching its missing d4 state into the original produces −1.845 but the reciprocal patch only reaches −1.048. Both policies switch to Ke3 in those edits and when b4 moves to b3, directly under knight attack. Removing just b4, a3 or g5 retains Be4 in both policies. Moving h4 to h3 puts a4 first for T1 and Ke3 first for Python.
+
+At ply 77 ...Ng7 allows ...Nf5 against h4. The bishop attacks the knight from d5. Relocating it to c4, b3 or a2 retains the attack and ...Ng7 stays first for both policies. On e4 the attack disappears and both select ...Kd6. At ply 78 T1 gives Kf4 only a small edge over Ke4 (+0.13). After Ke4 Nf5 h5, ...Ng3+ is T1's leading reply. In the parallel line Kf4 Nf5 h5 Ng3, T1 gives Kxg3 83%. Moving h4 to h3 reverses Kf4 versus Ke4 in both policies. At 79 T1 follows ...Ke6 Kd4 Nf5+ Bxf5+ Kxf5 if White enters on d4. With the bishop moved to f3 or b7 the immediate ...Nf5+ comes first in both policies.

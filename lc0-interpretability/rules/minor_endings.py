@@ -105,3 +105,49 @@ def supported_pawn_check(context):
             yield Explanation(move, "supported_double_pawn_check_in_minor_ending",
                               ("The pawn gives check with a two-square advance protected by another pawn.",),
                               lines=((move,),))
+
+
+@rule(when=minor_ending)
+def remove_pawn_blocker(context):
+    board = context.board
+    us = board.turn
+    before = set(passed_pawns(board, us))
+    for move in context.query(moves_by(chess.BISHOP, target=chess.PAWN)):
+        if context.captures_on_landing(move):
+            continue
+        child = context.child(move)
+        for pawn in set(passed_pawns(child, us)) - before:
+            if chess.square_file(pawn) == chess.square_file(move.to_square):
+                yield Explanation(move, "bishop_removes_blocker_to_create_passed_pawn",
+                                  ("A bishop wins the opposing pawn in front of our pawn and makes it passed.",),
+                                  bindings=(("passer", pawn),), lines=((move,),))
+
+
+@rule(when=minor_ending)
+def knight_pawn_targets(context):
+    board = context.board
+    us = board.turn
+    pawns = board.pieces_mask(chess.PAWN, not us)
+    for move in context.query(moves_by(chess.KNIGHT)):
+        if context.captures_on_landing(move):
+            continue
+        child = context.child(move)
+        end = move.to_square
+        if pawns & chess.BB_SQUARES[end]:
+            for pawn in chess.scan_forward(chess.BB_PAWN_ATTACKS[not us][end] & pawns):
+                if not child.is_attacked_by(not us, pawn):
+                    yield Explanation(move, "knight_takes_base_of_pawn_chain",
+                                      ("The knight takes a pawn safely, leaving the pawn it supported unguarded.",),
+                                      bindings=(("unsupported", pawn),), lines=((move,),))
+        if board.is_capture(move):
+            continue
+        loose = tuple(pawn for pawn in chess.scan_forward(chess.BB_KNIGHT_ATTACKS[end] & pawns)
+                      if not child.is_attacked_by(not us, pawn))
+        if len(loose) > 1:
+            yield Explanation(move, "safe_knight_forks_unguarded_pawns",
+                              ("The knight attacks multiple loose pawns without allowing a direct capture.",),
+                              bindings=tuple(("pawn", pawn) for pawn in loose), lines=((move,),))
+        if loose and board.attackers_mask(not us, move.from_square) & board.kings:
+            yield Explanation(move, "knight_escapes_king_with_loose_pawn_target",
+                              ("The knight evades the king and attacks a loose pawn.",),
+                              bindings=tuple(("pawn", pawn) for pawn in loose), lines=((move,),))
