@@ -3,6 +3,7 @@
 import chess
 
 from ..core import Explanation
+from ..geometry import exchange_on
 from ..queries import CENTER, EDGE_FILES, moves_by
 from ..registry import rule
 
@@ -21,6 +22,8 @@ def bishop_pressures_sole_knight_defender(context, moves):
     board = context.board
     us = board.turn
     for pawn, knight in contested_pawn_defenders(board, not us):
+        if exchange_on(board, pawn)[0]:
+            continue  # The center pawn can already be won without attacking its defender.
         for move in moves:
             if (context.child(move).attacks_mask(move.to_square) & chess.BB_SQUARES[knight]
                     and not context.captures_on_landing(move)):

@@ -1,0 +1,66 @@
+"""Local captures and threats are shared by all phases of the game."""
+
+import chess
+
+from dataloader import replay
+from rules import analyze
+from rules.geometry import line_san
+from rules.material.exchange_balance import exchange_balance
+from tests.queue_case import QueueCase
+
+
+class ExchangeTests(QueueCase):
+    def evidence(self, board, san):
+        candidate = board.parse_san(san)
+        return {match.rule: match for match in analyze(board, (exchange_balance,)).matches
+                if match.move == candidate}
+
+    def test_return_capture_depends_on_actual_history(self):
+        for ply, san in ((20, "fxe3"), (25, "Bxf6"), (42, "Rxf1"), (61, "Qxf8")):
+            with self.subTest(ply=ply):
+                board = replay(f"master-00025:{ply}")
+                facts = self.evidence(board, san)
+                self.assertIn("immediate_recapture_without_local_loss", facts)
+                no_history = self.evidence(board.copy(stack=False), san)
+                self.assertEqual(facts.keys() - no_history.keys(), {"immediate_recapture_without_local_loss"})
+
+    def test_en_passant_loss_is_off_the_landing_square(self):
+        board = chess.Board("7k/8/8/8/4p3/8/5P2/7K w - - 0 1")
+        key = "local_exchange_costs_pawn"
+        fact = self.evidence(board, "f4")[key]
+        self.assertEqual(line_san(board, fact.lines[0]), "f4 exf3")
+        board.set_piece_at(chess.G2, chess.Piece(chess.PAWN, chess.WHITE))
+        self.assertNotIn(key, self.evidence(board, "f4"))
+
+    def test_escape_and_cover_are_distinct(self):
+        board = replay("master-00025:25")
+        self.assertIn("move_piece_out_of_losing_exchange", self.evidence(board, "Bxf6"))
+        self.assertIn("neutralize_losing_exchange_for_other_piece", self.evidence(board, "Rxf6"))
+        self.assertIn("leave_more_valuable_piece_exposed", self.evidence(board, "Kh8"))
+
+    def test_rook_escapes_onto_open_file(self):
+        board = replay("master-00014:76")
+        for square in (chess.F2, chess.F3, chess.F4):
+            self.assertFeature(board, "d1f1", "rook_escapes_losing_exchange_onto_open_file", {square: "P"})
+
+    def test_rook_capture_exposes_a_more_valuable_queen(self):
+        board = replay("master-00019:70")
+        key = "leave_more_valuable_piece_exposed"
+        fact = self.evidence(board, "Rxf1")[key]
+        self.assertEqual(line_san(board, fact.lines[0]), "Rxf1 Qxe3+")
+        self.assertNotIn(key, self.evidence(board, "Kh2"))
+        board.set_piece_at(chess.E3, chess.Piece(chess.BISHOP, chess.WHITE))
+        self.assertNotIn(key, self.evidence(board, "Rxf1"))
+
+    def test_center_pressure_depends_on_the_full_exchange(self):
+        board = replay("master-00005:6")
+        pressure = "bishop_develops_against_sole_knight_defender"
+        self.assertFalse(any(m.rule == pressure for m in analyze(board).matches))
+        board.remove_piece_at(chess.D1)
+        self.assertFeature(board, "f1b5", pressure)
+
+        board = replay("master-00004:36")
+        advance = "queen_backed_d_pawn_evades_c_pawn"
+        self.assertFalse(any(m.rule == advance for m in analyze(board).matches))
+        board.set_piece_at(chess.E5, board.remove_piece_at(chess.E6))
+        self.assertFeature(board, "d4d5", advance)

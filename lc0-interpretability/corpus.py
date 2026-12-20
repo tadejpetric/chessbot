@@ -257,9 +257,9 @@ def prioritize_moves(model, training_examples):
             terms = features.moves.get(move, {})
             if terms not in group:
                 group.append(terms)
-        if others:
-            preferred = features.moves.get(target.best_move)
-            undecided = preferred and len(good) > 1 and score(preferred) >= max(map(score, good)) - margin
+        preferred = features.moves.get(target.best_move)
+        undecided = preferred and len(good) > 1 and score(preferred) >= max(map(score, good)) - margin
+        if others or undecided:
             comparisons.append((good, others, preferred, undecided))
 
     # A satisfied comparison stays satisfied until a feature on one of
@@ -271,6 +271,10 @@ def prioritize_moves(model, training_examples):
             for name in terms:
                 affected.setdefault(name, set()).add(index)
     pending = set(range(len(comparisons)))
+    # Correcting a rare motif affects fewer other positions than changing
+    # a shared signal such as recapture. Minimize the weighted squared
+    # change, with one unit of cost per comparison using a coefficient.
+    scale = {name: 1. / len(indices) for name, indices in affected.items()}
 
     # Chains of shared features can need many passes. Check the actual
     # ordering after a complete pass, since a later example can undo a fix.
@@ -286,16 +290,20 @@ def prioritize_moves(model, training_examples):
             if index not in pending:
                 continue
             pending.remove(index)
+            # Even if every legal reply is close, shared coefficients
+            # can disturb an initially correct ranking during early passes.
+            if not others and iteration >= 128:
+                continue
             winner = max(good, key=score)
-            rival = max(others, key=score)
             # Start with the teacher's move if the fitted scores are tied
             # or a close alternative loses to a clearly worse move. Relax
             # this preference once the ordering has had time to settle.
-            if iteration < 128 and preferred:
-                if undecided:
-                    winner = preferred
-                    rival = max([rival, *(terms for terms in good if terms != preferred)], key=score)
-                elif score(winner) <= score(rival):
+            if iteration < 128 and undecided:
+                winner = preferred
+                rival = max(others + [terms for terms in good if terms != preferred], key=score)
+            else:
+                rival = max(others, key=score)
+                if iteration < 128 and preferred and score(winner) <= score(rival):
                     winner = preferred
             shortfall = margin - (score(winner) - score(rival))
             if shortfall <= 1e-6:
@@ -303,18 +311,19 @@ def prioritize_moves(model, training_examples):
             terms = winner.copy()
             for name, activation in rival.items():
                 terms[name] = terms.get(name, 0.) - activation
-            squared = sum(activation ** 2 for activation in terms.values())
+            squared = sum(scale[name] * activation ** 2 for name, activation in terms.items())
             if not squared:
                 continue
             for name, activation in terms.items():
-                model.policy[name] = model.policy.get(name, 0.) + shortfall * activation / squared
+                change = shortfall * activation * scale[name] / squared
+                model.policy[name] = model.policy.get(name, 0.) + change
                 if activation:
                     pending.update(affected[name])
             changed = True
         if not changed:
             break
         if iteration % 32 == 31 and all(max(map(score, good)) > max(map(score, others)) + 1e-6
-                                        for good, others, _, _ in comparisons):
+                                        for good, others, _, _ in comparisons if others):
             break
 
 

@@ -285,3 +285,17 @@ The previous c-file invasion rule kept selecting Rc6. The e6 pawn has pawn cover
 At plies 65 and 67 h3 → h4 reverses ...g5 versus ...Ne4 (+0.23 to −2.28) and ...g5 versus ...Ne8 (+0.30 to −2.48). At ply 66 T1 plays h4 itself, enabling ...g5 hxg5. Moving Rc4 to c5 where the rook already covers g5 changes Rc8 minus h4 from −1.04 to +1.23. Moving back to c4 at ply 64 changes it from +1.34 to −0.90. This is a partial explanation. Moving the rook to c3 at ply 66 also favors Rc8 (+0.44).
 
 At plies 77 and 87 ...Ne4 attacks f2 and g3, joining the rook on b3. Relocating f2 to a2 makes ...Rxg3 the top choice and reverses ...Ne4 versus ...Rb2+ from +0.13 and +0.22 to −4.45 and −4.62. The [ending rules](rules/rook_and_minor.py) use legal exchanges, checks and pawn coverage across these positions.
+
+### Local exchanges, recaptures and history
+
+Across the first 24 master games (1,698 roots), T1 chose an immediate recapture in 153 of the 188 positions offering one with nonnegative material balance on that square. Of the 15,301 moves losing material in the destination exchange, 41 were T1's first choice. These counts use legal captures on the square, with either player allowed to stop. They motivate [shared tactical features](rules/material/exchange_balance.py). They do not establish that T1 calculates the full exchange tree.
+
+To separate move history from current attacks, take roots with just one such recapture and more than eight legal moves in game and ply order. Sample 56 with Python's random.Random(27).sample. Replace each of the seven past 13-plane snapshots with the current one and retain the auxiliary planes. The mean T1 prior for the recapture falls from 60.2% to 54.1%. It leads in 39 original and 38 edited positions. At `master-00013:53` the prior falls from 92.5% to 52.3%. The Python feature checks the actual previous capture when history is available.
+
+Three current-board controls distinguish material gain from a single exchange of attackers.
+
+* At `master-00005:6` Nxd4 minus Bb5 is +5.84. Moving Qd1 to b3 reverses it to −1.92. With the queen behind the knight, Nxd4 Nxd4 Qxd4 already wins the pawn. The bishop pressure on the sole defender is relevant when the pawn cannot be taken profitably.
+* At `master-00004:36` dxc5 minus d5 is +2.37. The advance allows ...exd5 cxd5 Qxd5 Qxd5 Rxd5 Rxd5 Bxd5. Moving e6 to e5 removes that sequence and reverses the margin to −1.16.
+* At `master-00019:70` Kh2 barely leads Rxf1 (+0.02). After Rxf1 Qxe3+ the rook no longer covers the queen. Replacing the queen with a bishop changes the margin to −3.18. Moving the attacking queen from d4 to d5 gives −4.19.
+
+At `master-00014:76` both Rdf1 and Rb1 save the rook. Rdf1 leads by +0.19. Adding one white pawn on f2, f3 or f4 changes that margin to −0.14, −0.22 or −0.19. Rb1 becomes first each time. The rook escape feature checks for a file free of pawns.

@@ -30,3 +30,24 @@ class PolicyRankingTests(unittest.TestCase):
         features = Features({"x": {"x": 1.}, "y": {"y": 1.}}, {})
         prioritize_moves(model, [(target, features, None, None, None)])
         self.assertEqual(model.predict(target.policy, features).best_move, "x")
+
+    def test_correction_cost_tracks_the_reuse_of_each_feature(self):
+        # Both signals contribute one unit to the first move. Only the
+        # shared one occurs in a second position.
+        first = Features({"a": {"shared": 1., "local": 1.}}, {})
+        second = Features({"a": {"shared": 1., "other": 1.}}, {})
+        target = Prediction({"a": .9, "b": .1}, [], None)
+        model = Readout(policy={"other": 2.})
+        prioritize_moves(model, [(target, f, None, None, None) for f in (first, second)])
+        self.assertAlmostEqual(model.policy["local"], 2 * model.policy["shared"])
+        self.assertAlmostEqual(model.policy["shared"] + model.policy["local"], .15)
+
+    def test_two_close_legal_replies_still_respond_to_shared_updates(self):
+        target = Prediction({"a": .504, "b": .496}, [], None)
+        first = Features({"a": {"guard": 1.}, "b": {"capture": 1.}}, {})
+        second = Features({"b": {"capture": 1.}}, {})
+        model = Readout()
+        prioritize_moves(model, [(target, first, None, None, None),
+                                 (Prediction({"b": .9, "c": .1}, [], None), second, None, None, None)])
+        self.assertGreater(model.policy["capture"], 0.)
+        self.assertGreater(model.policy["guard"], model.policy["capture"])

@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import play
+from ..geometry import exchange_on, play
 from ..queries import CENTER, moves_by
 from ..registry import rule
 
@@ -17,18 +17,12 @@ def evade_c_pawn_under_queen_cover(context, moves):
         child = context.child(move)
         if not (challengers and child.attackers_mask(us, move.to_square) & board.queens & chess.BB_FILE_D):
             continue
-        lines = []
-        for reply in context.captures_on_landing(move):
-            after = play(child, reply)
-            back = next(after.generate_legal_captures(to_mask=chess.BB_SQUARES[move.to_square]), None)
-            if not back:
-                break
-            lines.append((move, reply, back))
-        else:
+        loss, line = exchange_on(child, move.to_square)
+        if not loss:
             yield Explanation(move, "queen_backed_d_pawn_evades_c_pawn",
                               ("The d-pawn gains space past the attacking c-pawn under queen cover.",
-                               "An immediate capture can be answered on the same square."),
-                              bindings=(("challenger", chess.lsb(challengers)),), lines=tuple(lines) or ((move,),))
+                               "Continuing the exchanges on the new square cannot win the pawn."),
+                              bindings=(("challenger", chess.lsb(challengers)),), lines=((move, *line),))
 
 
 @rule(moves=moves_by(chess.PAWN, from_mask=chess.BB_FILE_C, to_mask=CENTER, target=chess.PAWN))
