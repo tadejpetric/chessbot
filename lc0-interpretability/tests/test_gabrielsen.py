@@ -97,3 +97,42 @@ class GabrielsenTests(QueueCase):
         feature = "rook_lines_up_with_queen_behind_contested_pawn_pair"
         self.assertFeature(board, "a8d8", feature, {chess.D3: None, chess.C2: "Q"})
         self.assertFeature(board, "a8d8", feature, {chess.D5: None, chess.D6: "p"})
+
+    def test_intermediate_check_does_not_save_the_knight(self):
+        board = replay("master-00026:27")
+        feature = "countercapture_allows_queen_recovery_and_rook_tempo"
+        # On d7 the black knight blocks its own queen's reply to Nxe7+.
+        analysis = self.assertFeature(board, "d4c3", feature, {chess.F6: None, chess.D7: "n"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        lines = {line_san(board, line) for line in witness.lines}
+        self.assertIn("dxc3 Nxe7+ Qxe7 Qxc3 Rac8", lines)
+        self.assertIn("Qxc6 exd4", lines)
+        self.assertIsNone(witness.strength)
+        self.assertFeature(board, "d4c3", feature, {chess.C1: None, chess.D2: "B"})
+        self.assertFeature(board.mirror(), "d5c6", feature)
+
+    def test_pawn_fork_has_a_queen_counterattack(self):
+        board = replay("master-00026:31")
+        feature = "knight_with_fork_recapture_covers_bishop_challenge"
+        analysis = self.assertFeature(board, "f6e4", feature, {chess.F5: None, chess.F4: "P"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual({line_san(board, line) for line in witness.lines},
+                         {"Ne4 Nxe4 dxe4 Qc3", "Ne4 Bg5 Nxg5"})
+        self.assertFeature(board, "f6e4", feature, {chess.F3: None, chess.E3: "R"})
+        self.assertFeature(board.mirror(), "f3e5", feature)
+        board.remove_piece_at(chess.F5)
+        self.assertFeature(board, "f6e4", feature, {chess.F4: "N"})
+
+    def test_third_rank_rook_and_queen_have_several_resources(self):
+        board = replay("master-00026:32")
+        self.assertFeature(board, "d3b5", "queen_trade_relieves_double_attack_on_recapturing_knight",
+                           {chess.A7: None, chess.A6: "p"})
+        board.push_san("Bf4")
+        feature = "bishop_attacks_center_pawn_uncovering_second_recapture_on_knight"
+        analysis = self.assertFeature(board, "e7f6", feature, {chess.D4: None})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual({line_san(board, line) for line in witness.lines},
+                         {"Bf6 Nxe4 Rxe4", "Bf6 Nxe4 dxe4"})
+        board.push_san("Bf6")
+        self.assertFeature(board, "a1c1", "rook_backs_knight_with_recapture_attacking_queen",
+                           {chess.C6: None, chess.B7: "q"})

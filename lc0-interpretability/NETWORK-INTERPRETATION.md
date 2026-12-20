@@ -437,3 +437,17 @@ Moving the f-pawn to f3 or f4 changes the margin from +1.530 to −1.746 or −1
 Rechecking the [wing gambit](rules/flank/bishop_diagonals.py) in `master-00004:23` gave a different explanation for ...b5. After cxb5, T1 gives ...Bb7 65% and the previously modeled ...a6 11%. Its leading continuation Ne5 Qd5 f3 Qxb5 uses the clearance of the fifth rank and the bishop's support of d5. Moving c7 to c6 blocks the diagonal. Moving Qd8 to e7 removes the queen route. Both edits switch T1 to ...b6. In the new game the analogous two-square advance lacks this plan.
 
 A replay of `master-00002:6` illustrates a difference between the immediate capture and the chase. T1 follows c4 Nb6 exd6. Putting the knight on b6 before White moves changes c4 minus exd6 from +1.947 to −4.866. Swapping the d5 state after block 2 into the original gives −4.160, while the reciprocal patch gives +0.546. The ranking fit now includes this earlier position as well as the previous example of the c-pawn chase.
+
+### Two intermediate moves and a pawn fork
+
+At `master-00026:27` T1 chooses ...dxc3 (51%) over ...Qxc6 (43%). The direct queen recapture leaves exd4. T1's line after ...dxc3 is Nxe7+ Qxe7 Qxc3 Rac8. The queen recovers the checking knight by moving along the seventh rank. Returning Nf6 to d7 blocks the queen's route and changes ...dxc3 minus ...Qxc6 from +0.17 to −4.37. Moving e3 to e2 gives −0.43 and putting the bishop on d2 instead of c1 gives −0.45. In the latter edit it can take on c3. Swapping the c1 state alone after block 2 does not explain that change. [Knight countercapture](rules/material/knight_countercapture.py)
+
+At 29 ...Bb4 pressures the knight on c3 together with the queen. After the played ...Rfe8 f5 at 31 T1 prefers ...Ne4. Its reply to Nxe4 is ...dxe4 (90%), forking the queen and rook. The queen has the counterattack Qc3 (85%) against Qc6. The [fork rule](rules/material/knight_on_open_file.py) includes that resource. The move ...Ne4 also covers g5. After ...Bb4, T1 gives Bf4 and Bg5 a combined 69%, while ...Ne4 Bg5 allows ...Nxg5.
+
+```sh
+python policy_probe.py master-00026:31 Ne4 Bb4 f5f4 f5 f4P f4N f3e3 --patch 2 f4
+```
+
+The margin is +0.582. Removing the pawn on f5 gives +0.587, but moving it back to f4 gives −0.562. Patching the f4 state transfers −0.626 into the original and +0.161 into the edit. The f5 patches leave the direction unchanged. Adding a white knight on f4 also favors ...Bb4 (−1.333). Moving the rook from f3 to e3 removes the fork and gives −1.92.
+
+At 32 Qb5 permits ...Qxb5 Nxb5, moving the knight away from the attacks of Ne4 and Qc6. Qb5 and Bf4 are very close (+0.04). Returning Nc3 to b1 changes the margin to −5.01, and advancing a7 to a6 allows ...axb5 (−5.48). After the played Bf4, ...Bf6 attacks d4 and uncovers Re8 against e4. After Nxe4 the pawn and rook recaptures get 60% and 33%. Removing d4 changes ...Bf6 minus ...Nxc3 from +1.77 to −1.30. At 34 Rc1 threatens to open the file against the queen, and after ...Nxc3 the rook can take and attack Qc6. T1 favors ...Qd7 over allowing this option.
