@@ -24,9 +24,11 @@ def pawn_tempo_against_minor(context, moves):
                 yield Explanation(move, "doubled_pawn_exchanges_into_center",
                                   ("A doubled pawn takes an opposing central pawn.",),
                                   lines=((move,),))
-            if targets & board.knights and chess.BB_SQUARES[end] & CENTER:
+            if (targets & board.knights and chess.BB_SQUARES[end] & CENTER
+                    and not any(board.piece_type_at(reply.from_square) == chess.PAWN
+                                for reply in context.captures_on_landing(move))):
                 yield Explanation(move, "pawn_takes_center_with_tempo_on_knight",
-                                  ("The pawn takes in the center and attacks a knight.",),
+                                  ("The pawn takes in the center, attacking a knight with no immediate pawn recapture.",),
                                   bindings=(("knight", chess.lsb(targets & board.knights)),))
         for bishop in chess.scan_forward(targets & board.bishops):
             if (board.piece_type_at(end) == chess.PAWN and chess.BB_SQUARES[start] & CENTER

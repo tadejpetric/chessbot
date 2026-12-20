@@ -101,6 +101,12 @@ def flank_pawn_prepares_bishop(context):
             from_mask=enemy_pawns, to_mask=covered & pawns if enemy_king_castled else chess.BB_EMPTY,
         )
         for take in flank_captures:
+            # When their matching flank pawn has already advanced, it
+            # supports the break against our center before the exchange.
+            break_square = take.to_square + step
+            if (board.attackers_mask(not color, break_square) & enemy_pawns
+                    & chess.BB_FILES[file]):
+                continue
             recapture = chess.Move(landing, take.to_square)
             if play(child, take).is_legal(recapture):
                 yield Explanation(
@@ -175,9 +181,14 @@ def bishop_develops_on_flank_to_offer_exchange(context):
     knights = board.pieces_mask(chess.KNIGHT, color)
     enemy_bishops = board.pieces_mask(chess.BISHOP, not color)
     edge = chess.BB_FILE_A | chess.BB_FILE_H
+    pawns = board.pieces_mask(chess.PAWN, color)
     if not bishops or not knights or not enemy_bishops:
         return
     for move in board.generate_legal_moves(from_mask=bishops, to_mask=edge):
+        # The bishop is constrained by its own central pawn chain.
+        blockers = board.attacks_mask(move.from_square) & pawns
+        if not any(board.attackers_mask(color, pawn) & blockers for pawn in chess.scan_forward(pawns & CENTER)):
+            continue
         if board.is_capture(move):
             continue
         square = chess.BB_SQUARES[move.to_square]
@@ -187,7 +198,7 @@ def bishop_develops_on_flank_to_offer_exchange(context):
             if reply:
                 yield Explanation(
                     move, "bishop_develops_on_flank_to_offer_exchange",
-                    ("The bishop develops to challenge the opposing bishop and a knight can recapture.",),
+                    ("A bishop blocked by its own center pawn chain offers a trade with a knight recapture.",),
                     bindings=(("bishop", move.to_square), ("opposing_bishop", take.from_square),
                               ("covering_knight", reply.from_square)),
                     lines=((move, take, reply),),

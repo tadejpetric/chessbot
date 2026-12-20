@@ -407,3 +407,17 @@ python policy_probe.py master-00025:72 Be4 Ke3 h4 h4h3 d4b5 d4 b4b3 b4 a3 g5 --p
 With the knight on d4 the first continuation after Ke3 is ...Nc2+ Kd3 Nxa3. After the second check T1 follows ...Nf5+ Kf4 Nxh4. Be4 covers both c2 and f5. The [bishop and knight rules](rules/bishop_knight_endings.py) check for legal pawn wins after the king's approach and for bishop captures on both jump squares. Removing h4 changes Be4 minus Ke3 from +1.417 to −2.183. Removing Nd4 gives −1.040. Patching its missing d4 state into the original produces −1.845 but the reciprocal patch only reaches −1.048. Both policies switch to Ke3 in those edits and when b4 moves to b3, directly under knight attack. Removing just b4, a3 or g5 retains Be4 in both policies. Moving h4 to h3 puts a4 first for T1 and Ke3 first for Python.
 
 At ply 77 ...Ng7 allows ...Nf5 against h4. The bishop attacks the knight from d5. Relocating it to c4, b3 or a2 retains the attack and ...Ng7 stays first for both policies. On e4 the attack disappears and both select ...Kd6. At ply 78 T1 gives Kf4 only a small edge over Ke4 (+0.13). After Ke4 Nf5 h5, ...Ng3+ is T1's leading reply. In the parallel line Kf4 Nf5 h5 Ng3, T1 gives Kxg3 83%. Moving h4 to h3 reverses Kf4 versus Ke4 in both policies. At 79 T1 follows ...Ke6 Kd4 Nf5+ Bxf5+ Kxf5 if White enters on d4. With the bishop moved to f3 or b7 the immediate ...Nf5+ comes first in both policies.
+
+### Gabrielsen–Carlsen, the c-pawn offer and bishop placement
+
+At `master-00026:5` T1 has ...dxc4 just ahead of ...c6 (+0.16). After e3 the c-pawn break remains available. The knight on f6 covers e4. Moving it to g8 changes the margin to −2.66 and T1 selects ...e6. A knight on d2 instead of b1 permits an immediate recapture, also favoring ...e6 (−1.65). Python still needs the influence of the last c-pawn push to prefer ...dxc4 here. At ply 6 the [opening rules](rules/opening/queens_gambit.py) verify g3 Bb4+ Bd2 and g3 dxc4 Qa4+. Moving the black bishop to e7 flips both policies to Nc3, with g3 minus Nc3 falling from +0.51 to −3.00.
+
+At 8 Bf4 puts pressure on c7. Moving the knight from c3 to a4 removes the route via b5, changing Bf4 minus g3 from +1.58 to −2.00. Putting it on b5 instead gives +1.91. Swapping the edited c3 state from the a4 board into the original after block 2 gives −1.75, and the reciprocal swap +2.63. Python reproduces Bf4 on the b5 edit but prefers Nc5 on the a4 edit.
+
+At 12 ...b6 already supports the break ...c5. Moving that pawn back to b7 changes Be2 minus b3 from +0.96 to −1.53. Both policies switch to b3. A related [bishop exchange](rules/opening/bishop_development.py) in `master-00003:17` frees a bishop restricted by its own central pawn chain. Removing d5 changes ...Ba6 minus ...Bb7 from +4.53 to −0.87. With d5 on c5 the margin is −1.59. Taking the knight off f5 leaves ...Ba6 ahead by +1.54.
+
+```sh
+python policy_probe.py master-00026:17 Bb7 Nc6 e5f3 e5a4 e5 c3b1 c2d1 d3e2 --patch 2 e5 --model results/queue-readout.json
+```
+
+At 17 immediate ...Nc6 allows Nxc6 without a recapture. T1 follows ...Bb7 O-O Nc6 Nxc6 Bxc6. Moving Ne5 to f3 changes the margin from +5.721 to −2.256. Swapping in the edited e5 state changes the original to −2.343, and the reciprocal patch gives +3.984. Moving the knight to a4 or removing it gives −3.501 or −1.446. Both policies switch to ...Nc6 in all three edits. Moving Qc2 to d1 or Bd3 to e2 retains ...Bb7. With Nc3 on b1, T1 favors ...Bd6 overall while Python still prefers ...Bb7.
