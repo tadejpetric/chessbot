@@ -64,3 +64,23 @@ class ExchangeTests(QueueCase):
         self.assertFalse(any(m.rule == advance for m in analyze(board).matches))
         board.set_piece_at(chess.E5, board.remove_piece_at(chess.E6))
         self.assertFeature(board, "d4d5", advance)
+
+    def test_pawn_chase_threatens_a_real_capture(self):
+        board = replay("master-00025:32")
+        feature = "pawn_chases_minor_with_material_threat"
+        fact = self.evidence(board, "b5")[feature]
+        self.assertIn(("target", chess.C6), fact.bindings)
+        self.assertFeature(board, "b4b5", feature, {chess.C6: None, chess.E7: "n"})
+        # The b-pawn attacks the knight but would uncover a rook check.
+        pinned = chess.Board("1r5k/8/2n5/8/1P6/8/8/1K6 w - - 0 1")
+        self.assertNotIn(feature, self.evidence(pinned, "b5"))
+
+    def test_no_credit_for_preserving_a_threat_already_available(self):
+        board = replay("master-00025:42")
+        self.assertNotIn("attack_rook_with_material_threat", self.evidence(board, "Kg2"))
+
+    def test_central_break_would_drop_the_queen(self):
+        board = replay("master-00025:31")
+        key = "queen_loss_exceeds_compensation_by_four_or_more"
+        self.assertEqual(line_san(board, self.evidence(board, "e5")[key].lines[0]), "e5 Nxb6 axb6")
+        self.assertNotIn(key, self.evidence(board, "Qd8"))

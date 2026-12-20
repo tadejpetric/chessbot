@@ -33,6 +33,39 @@ def is_return_capture(board, move):
     return last.to_square == move.to_square and board.copy(stack=1).root().is_capture(last)
 
 
+def material_threats(board, move, child):
+    """The moved piece attacks a non-pawn that can be won if ignored."""
+    if child.is_check():
+        return
+    end = move.to_square
+    targets = (child.attacks_mask(end) & child.occupied_co[child.turn] & ~child.pawns
+               & ~board.attacks_mask(move.from_square))
+    if not targets:
+        return
+    ready = play(child, chess.Move.null())
+    for target in chess.scan_forward(targets):
+        take = chess.Move(end, target)
+        if not ready.is_legal(take) or material_gain(ready, take) <= exchange_on(play(ready, take), target)[0]:
+            continue
+        bindings = (("target", target),)
+        if board.piece_type_at(target) == chess.QUEEN:
+            yield Explanation(move, "attack_queen_with_material_threat",
+                              ("The moved piece attacks the queen and the exchange there favors us.",),
+                              bindings=bindings, lines=((move,),))
+        elif board.piece_type_at(target) == chess.ROOK:
+            yield Explanation(move, "attack_rook_with_material_threat",
+                              ("The moved piece attacks a rook that can lose material if ignored.",),
+                              bindings=bindings, lines=((move,),))
+        elif child.piece_type_at(end) == chess.PAWN:
+            yield Explanation(move, "pawn_chases_minor_with_material_threat",
+                              ("The pawn attacks a minor piece and can win material if ignored.",),
+                              bindings=bindings, lines=((move,),))
+        else:
+            yield Explanation(move, "attack_minor_with_material_threat",
+                              ("The moved piece attacks a minor piece on a losing exchange square.",),
+                              bindings=bindings, lines=((move,),))
+
+
 @rule()
 def exchange_balance(context):
     board = context.board
@@ -74,7 +107,13 @@ def exchange_balance(context):
                 yield Explanation(move, "take_piece_that_just_moved_without_local_loss",
                                   ("The move safely takes the piece that just moved.",), lines=lines)
 
+        if balance >= 0:
+            yield from material_threats(board, move, child)
         for piece, (cost, reply) in exposed.items():
+            if child.piece_type_at(piece) == chess.QUEEN and cost - gain >= 4:
+                yield Explanation(move, "queen_loss_exceeds_compensation_by_four_or_more",
+                                  ("A capture of our queen can cost at least four points more than this move gains.",),
+                                  bindings=(("queen", piece),), lines=((move, *reply),))
             if cost > gain:
                 yield Explanation(move, "leave_more_valuable_piece_exposed",
                                   ("A capture on another square can win more than this move takes.",),

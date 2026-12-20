@@ -138,6 +138,10 @@ def centralize_spare_rook(context, moves):
     for move in moves:
         end = move.to_square
         file = chess.BB_FILES[chess.square_file(end)]
+        # Opposed pawns shut this file even if the piece in front of the rook moves.
+        white = board.pieces_mask(chess.PAWN, chess.WHITE) & file
+        if (white << 8) & board.pieces_mask(chess.PAWN, chess.BLACK):
+            continue
         backed = context.child(move).attacks_mask(end) & file & (board.bishops | board.queens) & board.occupied_co[us]
         if not backed or board.attacks_mask(move.from_square) & knights:
             continue

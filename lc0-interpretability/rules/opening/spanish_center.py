@@ -142,7 +142,9 @@ def king_steps_off_diagonal(context, moves):
             yield Explanation(move, "king_leaves_open_g_file_for_h_pawn_shelter",
                               ("The king steps off its open file to shelter behind the h-pawn.",),
                               lines=((move,),))
-        if missing_f_pawn(board, us) and board.pieces_mask(chess.ROOK, us) & chess.BB_FILE_F:
+        shield = chess.BB_E3 if us else chess.BB_E6
+        if (missing_f_pawn(board, us) and board.pieces_mask(chess.ROOK, us) & chess.BB_FILE_F
+                and not board.pieces_mask(chess.PAWN, us) & shield):
             yield Explanation(move, "king_leaves_exposed_diagonal_beside_f_rook",
                               ("Behind the h-pawn the king steps off the diagonal exposed by the missing f-pawn.",),
                               lines=((move,),))
