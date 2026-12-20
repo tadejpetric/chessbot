@@ -102,3 +102,75 @@ def knight_blocks_forward_rook_and_guards_pawn_entry(context, moves):
                                           ("The knight blocks the forward rook beside the king under queen cover."
                                            " It also controls where a pawn could advance to defend the rook.",),
                                           bindings=(("rook", rook), ("guard", guard)), lines=((move, push),))
+
+
+@rule(moves=moves_by(chess.ROOK, target=chess.ROOK, check=True))
+def trade_double_attacked_rook(context, moves):
+    board = context.board
+    for move in moves:
+        start = move.from_square
+        if chess.square_file(start) != chess.square_file(move.to_square):
+            continue
+        attacker = chess.BB_SQUARES[move.to_square]
+        if not board.attackers_mask(not board.turn, start) & attacker:
+            continue
+        queens = board.attackers_mask(not board.turn, start) & board.queens
+        for reply in context.captures_on_landing(move):
+            if chess.BB_SQUARES[reply.from_square] & queens:
+                yield Explanation(move, "exchange_double_attacked_rook_with_check",
+                                  ("The rook facing an opposing rook and queen takes the rook with check."
+                                   " The attacking queen can take back.",),
+                                  lines=((move, reply),))
+
+
+@rule(moves=moves_by(chess.ROOK, target=chess.ROOK))
+def trade_against_pawn_supported_rook(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        target = move.to_square
+        if chess.square_file(target) != chess.square_file(move.from_square):
+            continue
+        queens = board.attackers_mask(us, target) & board.queens
+        if not queens:
+            continue
+        replies = context.captures_on_landing(move)
+        child = context.child(move)
+        for pawn in replies:
+            if child.piece_type_at(pawn.from_square) != chess.PAWN or pawn.promotion:
+                continue
+            for queen in chess.scan_forward(queens & chess.BB_PAWN_ATTACKS[not us][target]):
+                take = chess.Move(queen, target)
+                for reply in replies:
+                    if child.piece_type_at(reply.from_square) != chess.QUEEN:
+                        continue
+                    recaptured = play(child, reply)
+                    if recaptured.is_legal(take) and play(recaptured, take).is_legal(pawn):
+                        yield Explanation(move, "rook_trade_offers_queen_trade_or_pawn_chase",
+                                          ("After a pawn recapture the pawn attacks our queen."
+                                           " A queen recapture permits a queen trade on the same square.",),
+                                          lines=((move, pawn), (move, reply, take, pawn)))
+
+
+@rule(moves=moves_by(chess.PAWN, capture=False))
+def defend_rook_support(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        guards = chess.BB_PAWN_ATTACKS[us][move.to_square] & board.pieces_mask(chess.PAWN, us)
+        for guard in chess.scan_forward(guards):
+            rooks = chess.BB_PAWN_ATTACKS[us][guard] & board.pieces_mask(chess.ROOK, us)
+            knights = board.attackers_mask(not us, guard) & board.knights
+            if not rooks or not knights:
+                continue
+            child = context.child(move)
+            for rook in chess.scan_forward(rooks):
+                if not board.attackers_mask(not us, rook) & board.queens:
+                    continue
+                for take in child.generate_legal_captures(from_mask=knights, to_mask=chess.BB_SQUARES[guard]):
+                    back = chess.Move(move.to_square, guard)
+                    if play(child, take).is_legal(back):
+                        yield Explanation(move, "pawn_defends_rook_support_against_knight",
+                                          ("The advanced pawn supports a rook under queen attack."
+                                           " A second pawn can replace it if the knight takes.",),
+                                          bindings=(("rook", rook),), lines=((move, take, back),))

@@ -377,3 +377,19 @@ After the played Rf6 the knight wins e5 with an attack on the bishop. It also th
 At ply 51 ...Qe7 attacks the rook, opens the back rank for ...Rf8 and keeps ...Qxf8 available. With Qf2 on c2 T1 simply takes on f6. The g-pawn can add cover on f6. At ply 53 ...Nf7 blocks the rook and controls g5. Moving h7 to h6 puts the pawn in control of that square and reverses ...Nf7 versus ...Kg7 from +2.06 to −4.69. [File contest](rules/material/file_contest.py)
 
 A control on a previous game also helped interpret the rook position. At `master-00015:64` h3 opens the king's only exit from the back rank. Moving Bc6 to d7 uncovers g2 and changes h3 minus Re4 from +5.49 to −1.72. Moving the bishop to b7 keeps g2 covered and the margin at +5.02. In the new game g2 is vacant and safe, so this reason to advance the h-pawn does not apply.
+
+### Exchanging rooks or drawing the queen away
+
+At `master-00025:54` and `:58` the black queen on e7 attacks the white rook on f6 and can recapture after Rxf8+. Moving it to d6 keeps the recapture and removes the attack. Rxf8+ minus g5 changes from +1.33 to −0.17 at 54. Rxf8+ minus Bg4 changes from +1.16 to −0.02 at 58. From the other side ...Rxf6 allows gxf6 with tempo on the queen, or Qxf6 Qxf6 gxf6. At ply 55 the d6 edit changes ...Rxf6 minus ...Nf7 from +0.55 to −1.45. When the knight reaches f7, h4 enables ...Nxg5 hxg5 to replace the pawn defending f6. Returning the knight to d6 at 56 changes h4 minus Qg3 from +0.63 to −0.48 with Rxf8+ first. [File contest](rules/material/file_contest.py)
+
+At ply 60 T1 gives Bxd7 37% and Rxf8+ 33%. The only recapture ...Qxd7 removes the defense of f8. Follow T1 and it gives Rxf8+ 93%, then after the only reply ...Kg7 gives Qf6# 56%. The queen needs the g5 pawn to guard f6. The [mate rule](rules/mates.py) checks all direct recaptures and every reply to the subsequent check. Black can decline with ...Rxf6, which is T1's first choice at 65%.
+
+```sh
+python policy_probe.py master-00025:60 Bxd7 Rxf8+ g5 g5h6 h7h6 h7 d4b3 d4c2 g8h8 f2f3 --patch 2 g5
+```
+
+Removing g5 changes the margin from +0.128 to −3.297. The edited g5 state after block 2 transfers −2.061 into the original. The reciprocal patch brings the edited margin back to −0.153. Moving g5 to h6 gives −2.952. Moving h7 to h6 instead gives the black king a second flight after Rxf8+ and changes the margin to −0.212. The mate line explains only part of the preference. Moving Nd4 to b3 leaves the line intact and also favors Rxf8+ (−0.591).
+
+After the game continuation Rxf8+ Qxf8 Bxd7, a [checking queen trade](rules/material/queen_trade.py) preserves ...exd4. T1 follows ...Qxf2+ Kxf2 exd4, with 92% for the final capture. If ...exd4 comes first it favors Be6+ Kg7 Qb2. Moving Nd6 to b5 changes ...Qxf2+ minus ...exd4 from +0.31 to −0.91. Now Bxb5 is possible after the pawn takes, and the alternative ...Nxd4 after exchanging queens wins less locally than ...exd4 before the trade.
+
+Replaying the earlier games exposed a competing counterattack at `master-00013:5` and `master-00016:5`. T1's line is ...d4 exf6 dxc3 fxg7 cxd2+ Qxd2 Qxd2+ Bxd2 Bxg7. The [cross-capture rule](rules/material/cross_captures.py) also checks dxc3 or bxc3 instead of fxg7 and finds ...gxf6. With the white knight on a3 instead of c3, the margin of ...d4 over ...Nfd7 falls from +1.406 to −5.790. Putting that c3 state after block 2 into the original board gives −5.464. The reciprocal patch reaches only −1.736. Python's legal exchange witness can use Kxd2 in place of Bxd2.

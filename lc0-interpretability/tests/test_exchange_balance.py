@@ -84,3 +84,16 @@ class ExchangeTests(QueueCase):
         key = "queen_loss_exceeds_compensation_by_four_or_more"
         self.assertEqual(line_san(board, self.evidence(board, "e5")[key].lines[0]), "e5 Nxb6 axb6")
         self.assertNotIn(key, self.evidence(board, "Qd8"))
+
+    def test_pawn_counterattack_checks_the_material_recovery(self):
+        board = replay("master-00013:5")
+        key = "counterpawn_can_match_piece_capture_and_recover_pawn"
+        analysis = self.assertFeature(board, "d5d4", key, {chess.C3: None, chess.A3: "N"})
+        witness, = [e for e in analysis.matches if e.rule == key]
+        lines = {line_san(board, line) for line in witness.lines}
+        self.assertIn("d4 exf6 dxc3 bxc3 gxf6", lines)
+        self.assertTrue(any(line.startswith("d4 exf6 dxc3 fxg7 cxd2+ ") and line.endswith(" Bxg7")
+                            for line in lines))
+        self.assertFeature(board.mirror(), "d4d5", key)
+        # Without either pawn or the queen on the d8-f6 diagonal, bxc3 wins a pawn.
+        self.assertFeature(board, "d5d4", key, {chess.E7: None, chess.G7: None, chess.D8: None})

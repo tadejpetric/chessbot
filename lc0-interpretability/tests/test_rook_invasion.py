@@ -67,3 +67,38 @@ class RookInvasionTests(QueueCase):
     def test_need_for_new_flight_depends_on_enemy_bishop(self):
         feature = "h_pawn_creates_flight_with_queen_answer_to_capture"
         self.assertFeature(replay("master-00015:64"), "h2h3", feature, {chess.C6: None, chess.D7: "b"})
+
+    def test_file_exchange_depends_on_the_queens_second_attack(self):
+        for ply in (54, 58):
+            self.assertFeature(replay(f"master-00025:{ply}"), "f6f8",
+                               "exchange_double_attacked_rook_with_check", {chess.E7: None, chess.D6: "q"})
+        board = replay("master-00025:55")
+        trade = "rook_trade_offers_queen_trade_or_pawn_chase"
+        evidence = self.assertFeature(board, "f8f6", trade, {chess.E7: None, chess.D6: "q"})
+        witness, = [e for e in evidence.matches if e.rule == trade]
+        self.assertEqual({line_san(board, l) for l in witness.lines}, {"Rxf6 gxf6", "Rxf6 Qxf6 Qxf6 gxf6"})
+        board.push_san("Nf7")
+        self.assertFeature(board, "h2h4", "pawn_defends_rook_support_against_knight",
+                           {chess.F7: None, chess.D6: "n"})
+
+    def test_recapture_abandons_a_mating_square(self):
+        board = replay("master-00025:60")
+        feature = "taking_piece_back_allows_mate"
+        analysis = self.assertFeature(board, "g4d7", feature, {chess.G5: None})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "Bxd7 Qxd7 Rxf8+ Kg7 Qf6#")
+        self.assertIsNone(witness.strength)
+        self.assertFeature(board.mirror(), "g5d2", feature)
+        # Another flight square breaks the line, as does a second recapture.
+        self.assertFeature(board, "g4d7", feature, {chess.H7: None, chess.H6: "p"})
+        self.assertFeature(board, "g4d7", feature, {chess.C7: "r"})
+        board.push_san("Bxd7")
+        self.assertTrue(board.is_legal(chess.Move.from_uci("f8f6")))
+
+    def test_trade_with_check_before_collecting_the_knight(self):
+        board = replay("master-00025:63")
+        feature = "checking_queen_trade_preserves_piece_win"
+        analysis = self.assertFeature(board, "f8f2", feature, {chess.D6: None, chess.B5: "n"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "Qxf2+ Kxf2 exd4")
+        self.assertFeature(board.mirror(), "f1f7", feature)

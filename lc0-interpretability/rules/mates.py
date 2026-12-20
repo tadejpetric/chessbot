@@ -191,6 +191,7 @@ def sacrifices_for_mate(context):
         king = child.king(child.turn)
         king_capture = chess.Move(king, move.to_square) if king is not None else None
         if (board.piece_type_at(move.from_square) == chess.QUEEN
+                and board.piece_type_at(move.to_square) != chess.QUEEN
                 and king_capture is not None
                 and child.is_legal(king_capture)
                 and not any(mating_checks(play(child, king_capture)))):
@@ -225,3 +226,44 @@ def protected_checks_for_mate(context):
                 tuple((move, branch.reply, branch.mate) for branch in branches),
                 Strength.FORCED_MATE_NEXT_TURN,
             )
+
+
+def mate_after_deflection(child, reply):
+    """Prove mate after a particular recapture, possibly via a second capture.
+
+    In the two-move case the recapturing piece must have guarded the square
+    of the checking capture. Keep every legal evasion in the evidence.
+    """
+    after = play(child, reply)
+    mate = next(mating_checks(after), None)
+    if mate:
+        return ((reply, mate),)
+    guarded = child.attacks_mask(reply.from_square)
+    for check in after.generate_legal_captures(to_mask=guarded):
+        if not after.gives_check(check):
+            continue
+        branches = replies_with_mates(play(after, check))
+        if branches:
+            return tuple((reply, check, branch.reply, branch.mate) for branch in branches)
+    return ()
+
+
+@rule()
+def piece_capture_with_poisoned_recaptures(context):
+    """A recapture loses to mate. The opponent may have better moves elsewhere."""
+    board = context.board
+    targets = board.occupied_co[not board.turn] & ~board.pawns
+    for move in board.generate_legal_captures(to_mask=targets):
+        lines = []
+        child = context.child(move)
+        for reply in context.captures_on_landing(move):
+            continuations = mate_after_deflection(child, reply)
+            if not continuations:
+                break
+            lines.extend((move, *line) for line in continuations)
+        else:
+            if lines:
+                yield Explanation(move, "taking_piece_back_allows_mate",
+                                  ("Every direct recapture allows mate immediately or after a checking capture."
+                                   " Other replies remain possible.",),
+                                  lines=tuple(lines))
