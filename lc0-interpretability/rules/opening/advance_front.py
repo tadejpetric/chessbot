@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import exchange_on
+from ..geometry import exchange_on, play
 from ..queries import EDGE_FILES, moves_by
 from ..registry import rule
 from .advanced_e_pawn import advanced_e_pawn
@@ -153,3 +153,33 @@ def prepare_queenside_expansion(context):
                               ("The a-pawn supports a b-pawn advance against the queen-backed c-pawn."
                                " The c-pawn and knight both attack the chain base.",),
                               bindings=(("launch", launch), ("queen", chess.lsb(queens))), lines=((move,),))
+
+
+@rule(when=their_chain)
+def challenge_chain_head_with_knight_pressure(context):
+    board = context.board
+    us = board.turn
+    chain_pawns = context.query(their_chain)
+    base = chess.lsb(chain_pawns & chess.BB_FILE_D)
+    head = chess.lsb(chain_pawns & chess.BB_FILE_E)
+    knights = board.attackers_mask(us, base) & board.knights
+    if chess.popcount(knights) < 2:
+        return
+    for knight in chess.scan_forward(knights):
+        bishops = board.attacks_mask(knight) & board.pieces_mask(chess.BISHOP, not us)
+        if not bishops or board.is_attacked_by(not us, knight):
+            continue
+        for move in context.query(moves_by(chess.PAWN, from_mask=chess.BB_FILE_F, capture=False)):
+            take = chess.Move(head, move.to_square)
+            child = context.child(move)
+            if not child.is_legal(take) or not child.is_capture(take):
+                continue
+            after = play(child, take)
+            for back in after.generate_legal_captures(from_mask=after.pawns & chess.BB_FILE_G,
+                                                     to_mask=chess.BB_SQUARES[move.to_square]):
+                if not exchange_on(play(after, back), back.to_square)[0]:
+                    yield Explanation(move, "f_pawn_break_while_two_knights_pressure_chain_base",
+                                      ("Two knights attack the base. One also threatens a bishop and is free"
+                                       " from attack. The f-pawn can challenge the head with a g-pawn recapture.",),
+                                      bindings=(("knight", knight), ("bishop", chess.lsb(bishops))),
+                                      lines=((move, take, back),))

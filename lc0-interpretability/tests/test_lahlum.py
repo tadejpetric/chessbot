@@ -40,3 +40,28 @@ class LahlumTests(QueueCase):
         self.assertFeature(board, "b4b5", feature, {chess.B6: None, chess.D8: "q"})
         self.assertFeature(board, "b4b5", feature, {chess.C1: None, chess.E3: "B"})
         self.assertFeature(board.mirror(), "b5b4", feature)
+
+    def test_attack_on_knight_switches_from_pawn_break_to_trade(self):
+        board = replay("master-00025:17")
+        push = "f_pawn_break_while_two_knights_pressure_chain_base"
+        self.assertFeature(board, "f7f6", push, {chess.F1: None, chess.D3: "B"})
+        self.assertFeature(board, "f7f6", push, {chess.G4: "P"})
+        board.set_piece_at(chess.D3, board.remove_piece_at(chess.F1))
+        trade = "attacked_knight_trades_bishop_with_tempo_on_queen"
+        analysis = self.assertFeature(board, "f5e3", trade, {chess.D1: None, chess.A4: "Q"})
+        witness, = [e for e in analysis.matches if e.rule == trade]
+        self.assertEqual(line_san(board, witness.lines[0]), "Nxe3 fxe3")
+
+    def test_development_on_the_open_c_file(self):
+        knight = "knight_develops_toward_queen_chase_and_pawn_backed_outpost"
+        for ply in (18, 24, 26):
+            self.assertFeature(replay(f"master-00025:{ply}"), "b1c3", knight, {chess.B6: None, chess.C7: "q"})
+        bishop = "bishop_guards_pawn_chain_clearing_open_c_file_for_rook"
+        self.assertFeature(replay("master-00025:23"), "c8d7", bishop, {chess.A8: None, chess.B8: "r"})
+        self.assertFeature(replay("master-00025:27"), "c8d7", bishop, {chess.E6: None, chess.E5: "p"})
+
+    def test_bishop_recapture_against_knight_defended_pawn(self):
+        board = replay("master-00025:25")
+        feature = "bishop_capture_adds_pressure_on_knight_defended_center_with_rook_behind"
+        self.assertFeature(board, "e7f6", feature, {chess.F3: None, chess.G5: "N"})
+        self.assertFeature(board.mirror(), "e2f3", feature)

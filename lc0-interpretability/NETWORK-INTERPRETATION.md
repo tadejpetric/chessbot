@@ -313,3 +313,18 @@ python policy_probe.py master-00025:14 b5 cxd4 h6g8 c1b2 c1d2 c1e3 b6d8 c6b8 f1e
 ```
 
 With the knight moved from h6 to g8, b5 minus cxd4 changes from +0.695 to −2.947. Inserting that edited h6 state after block 2 into the original changes the margin to −4.209. The reciprocal swap recovers only part of the gap (−1.437). Other edits have little effect through this one token. Moving the c1 bishop to d2 keeps b5 first. Moving it to b2 or e3 puts cxd4 first. So does returning the queen or c6 knight to its starting square. All six changes agree on the top move in Python and T1. With Be2 instead of Bf1 both still prefer b5 over cxd4, but T1 now puts Bxh6 ahead of both.
+
+### When the knight trades for the bishop
+
+At `master-00025:17`, ...f6 exf6 gxf6 challenges the head of the chain with two knights already pressing the base. Move Bf1 to d3 and the bishop attacks the f5 knight. Now T1 chooses ...Nxe3 fxe3, trading the knight with tempo on the queen. An inserted bishop on c2, pawn on g4 or knight on h4 gives the same switch. On e2 the bishop does not attack f5 and T1 keeps ...f6. At ply 19 the same edits work in reverse.
+
+```sh
+python policy_probe.py master-00025:17 f6 Nxe3 f1d3 f1e2 c2B g4P h4N --patch 2 d3 --model results/queue-readout.json
+python policy_probe.py master-00025:19 Nxe3 f6 d3f1 d3e2 d3e2,g4P --patch 2 d3 --model results/queue-readout.json
+```
+
+The d3 swap in the first experiment changes +1.37 to −2.01, compared with −4.25 for the entire edit. In the second experiment moving the bishop to f1 changes +3.03 to −1.59, and the d3 swap alone takes the original to −0.02. The [pawn break](rules/opening/advance_front.py) and [knight exchange](rules/material/knight_captures.py) follow the attack relation. Moving the c6 knight to b8 or g7 to g6 at ply 17 also reverses the pair. In those controls Python agrees on the pair and prefers another move overall.
+
+At plies 18, 24 and 26 the network's continuations repeatedly include Nc3, Na4 attacking Qb6 and Nc5 under b4 and d4 cover. Moving the queen to c7 displaces Nc3 in all three. At ply 23 ...Bd7 Nc3 Rac8 clears the c-file for the rook and guards e6. Moving Ra8 to b8 reverses ...Bd7 versus ...f6 from +0.60 to −0.10. At ply 27 the same edit reverses ...Bd7 versus ...g6 from +0.44 to −0.19. [Open file rules](rules/opening/open_c_file.py)
+
+At ply 25 ...Bxf6 adds pressure on d4, defended by Nf3. ...Rxf6 can also recover the pawn. Moving the knight to g5 or h4 changes ...Bxf6 minus ...Rxf6 from +2.51 to −1.42 or −0.62. Replacing the f3 token after block 2 with either edited token drops the original to +0.13. Moving it to d2 instead gives a similar patch effect but the whole network still prefers ...Bxf6 (+0.51). The [bishop rule](rules/material/bishop_rook_file.py) captures one contribution to this decision. The history-dependent recapture feature also matters to the full prediction here.

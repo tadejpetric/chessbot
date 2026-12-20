@@ -4,7 +4,7 @@ import chess
 
 from ..core import Explanation
 from ..geometry import play
-from ..queries import moves_by
+from ..queries import CENTER, moves_by
 from ..registry import rule
 
 
@@ -102,3 +102,29 @@ def rook_exchanges_before_bishop_recapture(context, moves):
                 yield Explanation(move, "rook_liquidates_back_rank_with_bishop_recapture",
                                   ("The rook trade allows a bishop to remove the last rook in answer to check.",),
                                   lines=((move, reply, back),))
+
+
+@rule(moves=moves_by(chess.BISHOP, target=chess.PAWN))
+def choose_bishop_over_rook(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        end = move.to_square
+        file = chess.BB_FILES[chess.square_file(end)]
+        rooks = board.attackers_mask(us, end) & board.rooks & file
+        if not rooks or context.captures_on_landing(move):
+            continue
+        child = context.child(move)
+        targets = child.attacks_mask(end) & board.pieces_mask(chess.PAWN, not us) & CENTER
+        for pawn in chess.scan_forward(targets):
+            knights = child.attackers_mask(not us, pawn) & child.knights & file
+            if not knights:
+                continue
+            for rook in chess.scan_forward(rooks):
+                alternative = chess.Move(rook, end)
+                if board.is_legal(alternative):
+                    yield Explanation(move, "bishop_capture_adds_pressure_on_knight_defended_center_with_rook_behind",
+                                      ("Both the bishop and rook can take. The bishop attacks a central pawn"
+                                       " whose defending knight lies on the rook's file.",),
+                                      bindings=(("pawn", pawn), ("knight", chess.lsb(knights))),
+                                      lines=((move,), (alternative,)))

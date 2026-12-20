@@ -150,3 +150,22 @@ def knight_captures_knight_forking_rook(context, moves):
                 bindings=(("forking_knight", move.to_square), ("threatened_rook", chess.lsb(attacks & rooks))),
                 lines=((move, reply),),
             )
+
+
+@rule(moves=moves_by(chess.KNIGHT, target=chess.BISHOP))
+def exchange_attacked_knight_with_tempo(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        start, end = move.from_square, move.to_square
+        attackers = board.attackers_mask(not us, start)
+        queens = chess.BB_KNIGHT_ATTACKS[end] & board.pieces_mask(chess.QUEEN, not us)
+        if not attackers or not queens:
+            continue
+        for back in context.captures_on_landing(move):
+            if board.piece_type_at(back.from_square) == chess.PAWN:
+                yield Explanation(move, "attacked_knight_trades_bishop_with_tempo_on_queen",
+                                  ("The knight under attack takes a bishop with an attack on the queen."
+                                   " A pawn can recapture.",),
+                                  bindings=(("attacker", chess.lsb(attackers)), ("queen", chess.lsb(queens))),
+                                  lines=((move, back),))
