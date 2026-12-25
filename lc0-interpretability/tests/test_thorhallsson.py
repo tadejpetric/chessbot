@@ -117,3 +117,42 @@ class ThorhallssonTests(QueueCase):
         self.assertEqual(line_san(board, witness.lines[0]), "Bxd5 exd5 Qxd5 Qxe5+ Qxe5 Nxe5")
         self.assertFeature(board, "c4d5", feature, {chess.C7: None, chess.B7: "q"})
         self.assertFeature(board, "c4d5", feature, {chess.E6: None})
+
+    def test_trade_draws_queen_away_from_other_knight(self):
+        feature = "knight_takes_bishop_drawing_queen_off_second_knight"
+        for ply in (35, 39):
+            board = replay(f"master-00027:{ply}")
+            self.assertFeature(board, "b6c4", feature, {chess.C6: None, chess.B8: "n"})
+            self.assertFeature(board, "b6c4", feature, {chess.C5: None})
+        # The queen need not retake at once if a rook can be taken with check.
+        self.assertFeature(replay("master-00027:37"), "b6c4", "leave_more_valuable_piece_exposed")
+
+    def test_choose_the_rook_recapture_before_invasion(self):
+        feature = "trade_rooks_before_knight_supported_invasion"
+        board = replay("master-00027:36")
+        analysis = self.assertFeature(board, "a1a3", feature, {chess.B6: None})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual({line_san(board, line) for line in witness.lines}, {"Rxa3 Rxa3 bxa3", "bxa3 Ra4"})
+        self.assertFeature(board, "a1a3", feature, {chess.C5: None})
+        self.assertFeature(board.mirror(), "a8a6", feature)
+
+    def test_cutting_the_queens_guard_with_a_knight(self):
+        board = replay("master-00027:46")
+        feature = "rook_guards_edge_pawn_before_knight_cuts_queen_defense"
+        analysis = self.assertFeature(board, "f1a1", feature, {chess.C6: None, chess.B8: "n"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual({line_san(board, line) for line in witness.lines},
+                         {"Ra1", "a4 Nb4 Bxb4 cxb4+", "a4 Nb4 Ra1 Nd5"})
+        self.assertFeature(board, "f1a1", feature, {chess.C3: None, chess.D2: "B"})
+        self.assertFeature(board.mirror(), "f8a8", feature)
+
+    def test_rook_pressure_against_a_queen_defended_pawn(self):
+        board = replay("master-00027:47")
+        feature = "rook_backs_edge_queen_keeping_pawn_guard_against_rook"
+        analysis = self.assertFeature(board, "f8a8", feature, {chess.C3: None, chess.D2: "B"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual({line_san(board, line) for line in witness.lines}, {"Ra8", "Qxa3 Rxd7"})
+        board.push_san("Rb8")
+        feature = "short_edge_push_creates_exit_from_screened_queen_diagonal"
+        self.assertFeature(board, "h2h3", feature, {chess.D1: None, chess.F1: "R"})
+        self.assertFeature(board, "h2h3", feature, {chess.C6: None})

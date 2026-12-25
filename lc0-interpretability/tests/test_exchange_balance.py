@@ -117,3 +117,13 @@ class ExchangeTests(QueueCase):
         self.assertFeature(board, "a3c4", feature, {chess.B6: None, chess.C7: "q"})
         self.assertFeature(board, "a3c4", feature, {chess.B4: None, chess.B5: "p"})
         self.assertFeature(replay("master-00027:29"), "f6d5", feature, {chess.E5: None, chess.E4: "P"})
+
+    def test_en_passant_stops_a_pawn_attack_only_when_legal(self):
+        board = chess.Board("4k3/8/8/2q5/4p3/8/3P4/3RR2K w - - 0 1")
+        self.assertFeature(board, "d2d4", "attack_queen_with_material_threat", {chess.E1: None})
+        board = replay("master-00027:35")
+        facts = self.evidence(board, "d5")
+        self.assertNotIn("attack_queen_with_material_threat", facts)
+        self.assertNotIn("pawn_chases_minor_with_material_threat", facts)
+        board.push_san("d5")
+        self.assertTrue(board.is_en_passant(board.parse_san("exd6")))

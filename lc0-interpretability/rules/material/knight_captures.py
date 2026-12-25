@@ -169,3 +169,30 @@ def exchange_attacked_knight_with_tempo(context, moves):
                                    " A pawn can recapture.",),
                                   bindings=(("attacker", chess.lsb(attackers)), ("queen", chess.lsb(queens))),
                                   lines=((move, back),))
+
+
+@rule(moves=moves_by(chess.KNIGHT, target=chess.BISHOP))
+def deflect_queen_from_other_knight(context, moves):
+    board = context.board
+    us = board.turn
+    knights = board.pieces_mask(chess.KNIGHT, us)
+    if knights.bit_count() < 2:
+        return
+    for move in moves:
+        child = context.child(move)
+        for reply in context.captures_on_landing(move):
+            if board.piece_type_at(reply.from_square) != chess.QUEEN:
+                continue
+            after = play(child, reply)
+            relieved = (board.attacks_mask(reply.from_square) & knights & after.knights
+                        & ~after.attacks_mask(reply.to_square))
+            if not relieved:
+                continue
+            # A checking capture elsewhere can bypass the offered exchange.
+            if any(child.gives_check(take) for take in child.generate_legal_captures()
+                   if take.to_square != move.to_square):
+                continue
+            yield Explanation(move, "knight_takes_bishop_drawing_queen_off_second_knight",
+                              ("Trading the knight for a bishop draws the recapturing queen"
+                               " away from the other knight.",),
+                              bindings=(("knight", chess.lsb(relieved)),), lines=((move, reply),))

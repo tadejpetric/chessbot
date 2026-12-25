@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import play
+from ..geometry import exchange_on, play
 from ..queries import CENTER, bishop_pins_knight_to_king, moves_by
 from ..registry import rule
 
@@ -91,6 +91,8 @@ def bishop_pins_knight_pressuring_center_to_rook(context, moves):
     for move in moves:
         child = context.child(move)
         attacked_knights = child.attacks(move.to_square) & knights
+        if attacked_knights and exchange_on(child, move.to_square)[0]:
+            continue
         for knight in attacked_knights:
             for rook in chess.scan_forward(rooks):
                 between = chess.between(move.to_square, rook)

@@ -578,3 +578,23 @@ python policy_probe.py master-00027:32 f4 Bxd5 c6b8 --patch 2 c6 --model results
 ```
 
 At 30 Qe4 pins Nd5 to Ra8. Occupying c6 interrupts that line and switches the margin versus Bxd5 from +0.77 to −0.94. Swapping c6 gives −0.78 and +0.84. Python reverses the pair but selects Qe2 on the edit. At 32 the knight on c6 now matters at the end of Bxd5 exd5 Qxd5 Qxe5+ Qxe5 Nxe5. Removing it to b8 reverses f4 versus Bxd5 (+0.66 to −1.03, swaps −1.32 and +0.35). Both policies then choose Bxd5. [Recovering the pawn with check](rules/material/bishop_exchanges.py)
+
+### Carlsen–Thorhallsson, 33–50. Two jobs for a knight
+
+```sh
+python policy_probe.py master-00027:35 Nxc4 bxa3 c6 c6b8 --patch 2 c6 --model results/queue-readout.json
+python policy_probe.py master-00027:36 Rxa3 bxa3 c5 --patch 1 c5 --model results/queue-readout.json
+python policy_probe.py master-00027:39 Nxc4 Qa7 c6 c6b8 --patch 2 c6 --model results/queue-readout.json
+```
+
+At 35 and 39 an immediate ...Qa7 allows Bxe6 dxe6 Qxc6+. T1 gives Bxe6 55% and Qxc6+ 91% after ...dxe6. The d7 pawn guards both e6 and c6. ...Nxc4 draws the queen away from c6 before ...Qa7. Removing Nc6 at 35 changes ...Nxc4 versus ...bxa3 from +0.70 to −1.68. Swapping c6 gives −1.73 and +0.41. At 39 the edit also reverses ...Nxc4 versus ...Qa7. In Python the gap shrinks to 0.04, still favoring the trade. A separate correction concerns ...d5 forking queen and bishop. T1 replies exd6 en passant in over 90% of both policies. The attack terms now check for that legal reply.
+
+At 36 bxa3 lets a rook enter a4 with knight support. Rxa3 allows ...Rxa3 bxa3, trading the rooks first. Removing c5 opens the e7 bishop diagonal for ...Bxa3 (86%). Rxa3 versus bxa3 changes from +1.28 to −2.91, and exchanging c5 after block 1 transfers the full effect to two decimal places. Python also reverses the pair but selects b3 on this edit.
+
+```sh
+python policy_probe.py master-00027:46 Ra1 a4 c6b8 --patch 2 c6 --model results/queue-readout.json
+python policy_probe.py master-00027:47 Ra8 Qxa3 c3d2 --patch 2 c3 --model results/queue-readout.json
+python policy_probe.py master-00027:48 h3 a4 c6 --patch 2 c6 --model results/queue-readout.json
+```
+
+The other role of Nc6 is to interrupt Qc4's defense of a4. At 46 after a4 Nb4, Bxb4 allows ...cxb4+ (80%). Ra1 instead allows ...Nd5 which hits Bc3 and f4. T1 gives Bd2 84% there. Moving Nc6 back to b8 flips Ra1 versus a4 (+0.15 to −0.72). With Rd1, ...Qxa3 allows Rxd7. Putting Bc3 back on d2 blocks that line and reverses ...Ra8 versus ...Qxa3 (+0.79 to −0.77, swaps −0.06 and +0.75). At 48 h3 prepares Kh2 while keeping the d-file pressure. Removing Nc6 changes h3 versus a4 from +0.68 to −1.21. Both models switch on these three controls. [Edge-file pressure](rules/flank/queen_on_edge_file.py)

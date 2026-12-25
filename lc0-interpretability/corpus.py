@@ -258,8 +258,12 @@ def prioritize_moves(model, training_examples):
             counts.update(terms.keys())
         good, others = [], []
         for move, prior in target.policy.items():
-            group = good if peak - prior <= 0.03 else others
             terms = features.moves.get(move, {})
+            group = good if peak - prior <= 0.03 else others
+            # Two moves with identical features cannot be made a unique
+            # first choice, even if both are close to the teacher.
+            if group is good and terms in good:
+                group = others
             if terms not in group:
                 group.append(terms)
         preferred = features.moves.get(target.best_move)
@@ -336,10 +340,12 @@ def prioritize_moves(model, training_examples):
             # otherwise erase a useful shared coefficient. If this choice
             # of winners fails, let the ranking loop resolve the conflicts.
             if iteration == 31 and refine_policy(model, fitted, counts, comparisons, margin):
+                improve_near_ties(model, counts, comparisons, affected)
                 return
 
     if model.policy != fitted:
-        refine_policy(model, fitted, counts, comparisons, margin=0.15)
+        if refine_policy(model, fitted, counts, comparisons, margin=0.15):
+            improve_near_ties(model, counts, comparisons, affected)
 
 
 def score_difference(first, second):
@@ -348,6 +354,50 @@ def score_difference(first, second):
     for name, value in second.items():
         diff[name] = diff.get(name, 0.) - value
     return tuple(sorted((name, value) for name, value in diff.items() if value))
+
+
+def improve_near_ties(model, counts, comparisons, affected):
+    """Prefer T1's exact choice when it preserves every other winner.
+
+    Start from an already verified ordering. Try one close alternative at
+    a time, rechecking only comparisons touched by the proposed changes.
+    Roll the trial back if it cannot preserve the other choices quickly.
+    """
+    score = model.policy_score
+    weights = model.policy
+    winners = [max(good, key=score) for good, *_ in comparisons]
+    for index, (_, others, preferred, _) in enumerate(comparisons):
+        if not preferred or preferred == winners[index] or preferred in others:
+            continue
+        pending = {index}
+        saved = weights.copy()
+        for _ in range(32):
+            if not pending:
+                break
+            for i in sorted(pending):
+                pending.remove(i)
+                good, rivals, _, _ = comparisons[i]
+                winner = preferred if i == index else winners[i]
+                rival = max((x for x in good + rivals if x != winner), key=score, default=None)
+                if rival is None:
+                    continue
+                gap = score(winner) - score(rival)
+                if gap > 1e-6:
+                    continue
+                diff = score_difference(winner, rival)
+                squared = sum(value * value / counts[name] for name, value in diff)
+                if not squared:
+                    pending.add(i)
+                    continue
+                step = (0.03 - gap) / squared
+                for name, value in diff:
+                    weights[name] = weights.get(name, 0.) + step * value / counts[name]
+                    pending.update(affected[name])
+        if pending:
+            weights.clear()
+            weights.update(saved)
+        else:
+            winners[index] = preferred
 
 
 def policy_orderings(model, comparisons, margin):
@@ -393,7 +443,7 @@ def refine_policy(model, fitted, counts, comparisons, margin):
     weights = fitted.copy()
     multipliers = dict.fromkeys(constraints, 0.)
     active = list(constraints)
-    for iteration in range(1024):
+    for iteration in range(4096):
         if iteration == 256:
             margin /= 5
         for terms in active:

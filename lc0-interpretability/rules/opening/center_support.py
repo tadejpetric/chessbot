@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Context, Explanation
-from ..geometry import play
+from ..geometry import exchange_on, play
 from ..queries import CENTER, knight_bishop_retreat_lines, moves_by
 from ..registry import rule
 
@@ -48,7 +48,10 @@ def pawn_challenges_piece_in_own_center(context, moves):
             continue
         child = context.child(move)
         support = child.attackers_mask(color, landing) & support_pieces
-        if support:
+        # A supported landing does not protect the pawn at the other
+        # end of the chain once its guard advances.
+        guarded = board.attacks_mask(source) & pawns
+        if support and not any(exchange_on(child, pawn)[0] for pawn in chess.scan_forward(guarded)):
             yield Explanation(
                 move, "supported_pawn_challenges_piece_in_own_center",
                 ("A one-square advance on a central file attacks an opposing piece.",

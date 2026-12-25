@@ -38,6 +38,21 @@ class PolicyRankingTests(unittest.TestCase):
         prioritize_moves(model, [(target, features, None, None, None)])
         self.assertEqual(model.policy, {"x": 1., "y": 2.})
 
+    def test_exact_choice_after_refit_must_not_undo_another_winner(self):
+        close = (Prediction({"a": .41, "b": .39, "c": .20}, [], None),
+                 Features({"a": {"x": 1.}, "b": {"y": 1.}}, {}), None, None, None)
+        clear = Prediction({"b": .8, "a": .2}, [], None)
+        for extra in ({}, {"support": 1.}):
+            other = Features({"a": {"x": 1.}, "b": {"y": 1., **extra}}, {})
+            model = Readout(policy={"x": 0., "y": 1., "support": -2.})
+            # A separate clear error initiates a refit even when the
+            # two tied choices are initially in an acceptable order.
+            refit = Features({"b": {"guard": 1.}}, {})
+            prioritize_moves(model, [close, (clear, other, None, None, None),
+                                     (clear, refit, None, None, None)])
+            self.assertEqual(model.predict(clear.policy, other).best_move, "b")
+            self.assertEqual(model.predict(close[0].policy, close[1]).best_move, "a" if extra else "b")
+
     def test_equal_fitted_scores_break_toward_distinguishable_teacher_choice(self):
         model = Readout(policy={"x": 1., "y": 1.})
         target = Prediction({"x": .41, "y": .39, "z": .20}, [], None)

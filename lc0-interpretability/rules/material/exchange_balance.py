@@ -35,7 +35,9 @@ def is_return_capture(board, move):
 
 def material_threats(board, move, child, escaping):
     """The moved piece attacks a non-pawn that can be won if ignored."""
-    if child.is_check():
+    if child.is_check() or child.has_legal_en_passant():
+        # A legal en passant reply removes the pawn before either
+        # attack of a double-push fork needs to be answered.
         return
     end = move.to_square
     targets = (child.attacks_mask(end) & child.occupied_co[child.turn] & ~child.pawns

@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import play
+from ..geometry import exchange_on, play
 from ..queries import moves_by
 from ..registry import rule
 
@@ -148,3 +148,43 @@ def rook_trades_with_invader_on_edge_file(context):
                 bindings=(("invading_rook", move.to_square), ("opposing_bishop", reply.from_square)),
                 lines=((move, reply),),
             )
+
+
+@rule(moves=moves_by(chess.ROOK, target=chess.PAWN))
+def recapture_before_rook_invasion(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        end = move.to_square
+        pawns = board.attackers_mask(us, end) & board.pawns
+        if not pawns:
+            continue
+        child = context.child(move)
+        if exchange_on(child, end)[0]:
+            continue
+        for take in context.captures_on_landing(move):
+            if board.piece_type_at(take.from_square) != chess.ROOK:
+                continue
+            file = chess.BB_FILES[chess.square_file(end)]
+            between = chess.between(take.from_square, end) & file
+            if not between:
+                continue
+            taken = play(child, take)
+            for back in taken.generate_legal_captures(from_mask=pawns, to_mask=chess.BB_SQUARES[end]):
+                if not board.is_legal(back):
+                    continue
+                other = context.child(back)
+                for enter in other.generate_legal_moves(from_mask=chess.BB_SQUARES[take.from_square],
+                                                        to_mask=between):
+                    post = enter.to_square
+                    if not other.attackers_mask(not us, post) & board.knights:
+                        continue
+                    attack = play(other, enter)
+                    targets = attack.attacks_mask(post) & (board.bishops | board.knights) & board.occupied_co[us]
+                    if targets and not attack.is_attacked_by(us, post):
+                        yield Explanation(move, "trade_rooks_before_knight_supported_invasion",
+                                          ("The rook can recapture first and meet a rook exchange with the pawn."
+                                           " Taking with the pawn first allows a protected rook entry"
+                                           " against a minor piece.",),
+                                          bindings=(("target", chess.lsb(targets)),),
+                                          lines=((move, take, back), (back, enter)))
