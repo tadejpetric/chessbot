@@ -36,6 +36,11 @@ def edit_pieces(board, planes, edits):
             edited.remove_piece_at(square)
         else:
             edited.set_piece_at(square, chess.Piece.from_symbol(symbol))
+    # Moving the last double-pushed pawn can leave an impossible en
+    # passant target. Clear only a stale target on the edited board.
+    # History planes still come from the original position.
+    if edited.ep_square is not None and edited.status() & chess.STATUS_INVALID_EP_SQUARE:
+        edited.ep_square = None
     if not edited.is_valid():
         raise ValueError(f"Invalid edited board: {edited.fen()}")
     # Hold the history and auxiliary planes fixed to isolate current pieces.
