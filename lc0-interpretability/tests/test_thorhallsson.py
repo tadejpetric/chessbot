@@ -238,3 +238,40 @@ class ThorhallssonTests(QueueCase):
         board.push_san("Kf7")
         board.push_san("e6+")
         self.assertTrue(board.is_check())
+
+    def test_guarded_blockade_stops_a_queen_fork(self):
+        board = replay("master-00027:76")
+        feature = "guarded_blockade_cuts_off_pawn_supported_queen_fork"
+        analysis = self.assertFeature(board, "d4c2", feature, {chess.C3: None, chess.B3: "p"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertIn("Qf3 Qd2+ Kf1 Qxd4", [line_san(board, line) for line in witness.lines])
+        self.assertFeature(board, "d4c2", feature, {chess.A2: None})
+        self.assertFeature(board.mirror(), "d5c7", feature)
+        board.push_san("Nc2")
+        self.assertNotIn(chess.Move.from_uci("a2d2"), board.legal_moves)
+
+    def test_bishop_covers_the_blockading_knights_exits(self):
+        board = replay("master-00027:83")
+        feature = "bishop_covers_exits_of_blockading_knight"
+        analysis = self.assertFeature(board, "e7c5", feature, {chess.C2: None, chess.D4: "N"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual({line_san(board, line) for line in witness.lines},
+                         {"Bc5 Nd4 Bxd4 Qxd4 c2", "Bc5 Ne3 Bxe3 Qxe3 c2", "Bc5 Nb4 Bxb4 Qxb4 c2"})
+        self.assertFeature(board.mirror(), "e2c4", feature)
+
+    def test_bishop_followup_changes_which_king_square_is_safe(self):
+        feature = "queen_check_escape_avoids_bishop_followup"
+        for ply, escape, control, alternative in (
+            (78, "e1e2", chess.E7, "Kf2 Bc5+"),
+            (90, "f3g4", chess.C5, "Kg3 Bf2+"),
+        ):
+            board = replay(f"master-00027:{ply}")
+            analysis = self.assertFeature(board, escape, feature, {control: None})
+            witness, = [e for e in analysis.matches if e.move.uci() == escape and e.rule == feature]
+            self.assertIn(alternative, [line_san(board, line) for line in witness.lines])
+
+    def test_target_passed_pawn_without_abandoning_blockader(self):
+        board = replay("master-00027:86")
+        feature = "queen_targets_loose_passer_while_guarding_blockader"
+        self.assertFeature(board, "e4d3", feature, {chess.C2: None, chess.D4: "N"})
+        self.assertFeature(board, "e4d3", feature, {chess.C3: None, chess.B3: "p"})

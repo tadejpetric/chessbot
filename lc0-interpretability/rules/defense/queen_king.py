@@ -105,3 +105,33 @@ def king_joins_pawn_and_piece(context, moves):
                               ("The king adds a guard to a minor piece while covering a pawn.",),
                               bindings=(("minor", chess.lsb(new & pieces)), ("pawn", chess.lsb(guard & pawns))),
                               lines=((move,),))
+
+
+@rule(when=in_check)
+def evade_without_bishop_followup(context):
+    """Compare safe bishop checks available after different queen-check evasions."""
+    board = context.board
+    us = board.turn
+    if board.rooks or not board.checkers_mask() & board.queens or not board.pieces_mask(chess.BISHOP, not us):
+        return
+    escapes, checks = [], []
+    for move in context.query(moves_by(chess.KING, capture=False)):
+        child = context.child(move)
+        for reply in child.generate_legal_moves(from_mask=child.bishops):
+            if child.gives_check(reply) and not exchange_on(play(child, reply), reply.to_square)[0]:
+                checks.append((move, reply))
+                break
+        else:
+            escapes.append(move)
+    if not checks:
+        return
+    for move in escapes:
+        yield Explanation(move, "queen_check_escape_avoids_bishop_followup",
+                          ("Another escape permits a bishop check without losing material on the checking square.",
+                           "This king move avoids that continuation."), lines=((move,), *checks))
+        pawns = chess.BB_KING_ATTACKS[move.to_square] & board.pieces_mask(chess.PAWN, us)
+        for pawn in chess.scan_forward(pawns):
+            if board.attackers_mask(not us, pawn) & board.checkers_mask():
+                yield Explanation(move, "escape_keeps_pawn_guard_without_bishop_check",
+                                  ("The king also covers a pawn attacked by the checking queen.",),
+                                  bindings=(("pawn", pawn),), lines=((move,), *checks))

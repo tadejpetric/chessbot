@@ -648,3 +648,17 @@ With full game history held fixed, the table gives T1 logit differences in the s
 At 72 Ke2 can meet ...Qa2+ with Kd1, close enough to recapture after ...c2+ Qxc2 Qxc2+ Kxc2. T1 usually chooses ...Qxg2 instead of ...c2+. At 73 moving Nd4 back to f3 frees Qxc4, reversing ...Qc4+ versus ...Qa6+ from +1.06 to −5.13. Moving Qe4 to b7 as well restores +6.39.
 
 After ...Qc4+, either Kf2 or Kg1 allows ...Bc5 to pin Nd4. Ke1 keeps Nf5+ legal. After ...Bc5 Nf5+ all six evasions permit Qxc4. T1 prefers to prevent this with ...Kh7. Now Nf5 permits ...Qxe4+ and the alternative ...Kf7 would allow e6+. The [discovery rules](rules/material/discoveries.py) verify the legal branches. Python reversed all six pairs in the table after fitting. Other moves can still lead on edits, including Nd4 without c3 and Kf6 without e5.
+
+### Carlsen–Thorhallsson, 76–88. A knight in front of the passer
+
+The [blockade rules](rules/material/queen_blockade.py) compare moving a defender with moving the knight itself. At 76 moving the queen to f3 lets ...Qd2+ force Kf1 Qxd4. Nc2 both blockades and stops the queen crossing c2 to reach d2, where the pawn on c3 would guard it. Qd3 keeps the knight safe but allows ...Qxg2. T1 prefers Nc2 to Qd3 by 1.00. Moving the passer to b3 reverses it to −0.50. Swapping the c2 state after block 6 gives −1.11 and +0.78. Python reverses that pair too, though it misses the smaller shift on g2g3.
+
+...Qb1+ checks and attacks Nc2. Returning the knight to d4 changes its margin over ...Bg5 from +0.49 to −3.97. Swapping c2 after block 1 gives −3.52 and +0.57. The next king choices have a common constraint. Kf2 at 78 and Ke3 at 82 both allow ...Bc5+. Ke2 covers d3 on the defending queen's line to c2. Kg3 keeps the g-pawn covered. Removing Be7 cuts the Kg3 lead over Ke3 from +1.44 to +0.02. Swapping e7 after block 1 gives +0.02 and +1.27.
+
+At 83 ...Bc5 can meet Nd4, Ne3 and Nb4 by taking the knight. In each case a queen recapture permits ...c2. The T1 margin over ...Qd1 reverses on c2d4, but Python still likes the bishop attack on the relocated knight. At 84 removing the passer reverses Kf3 versus Nd4 (+0.57 to −2.13). Swapping c3 after block 1 gives −1.93 and +0.47. At 86 Qd3 attacks c3 while guarding c2. After ...Qd2 Qxd2 cxd2 Ke2, immediate promotion loses to Kxd1. At 88 Qxc3 only works because Nc2 blocks the opposing queen on c1. Removing Nc2 changes Qxc3 versus Ke4 from +0.52 to −3.58. Swapping c2 after block 1 gives −3.50 and +0.51.
+
+```sh
+python policy_probe.py master-00027:76 Nc2 Qd3 c3b3 --patch 6 c2
+python policy_probe.py master-00027:83 Bc5 Qd1 c2d4 --patch 2 c2
+python policy_probe.py master-00027:88 Qxc3 Ke4 c2 --patch 1 c2
+```
