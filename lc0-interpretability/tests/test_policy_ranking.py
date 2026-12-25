@@ -1,10 +1,24 @@
 import unittest
 
-from corpus import prioritize_moves
+from corpus import prioritize_moves, refine_policy
 from predictor import Features, Prediction, Readout
 
 
 class PolicyRankingTests(unittest.TestCase):
+    def test_clear_preference_overrides_reverse_preference_in_a_near_tie(self):
+        # A check and an exchange both evade the attack on the first
+        # board. Elsewhere only the exchange earns T1's preference.
+        check = {"check": 1., "evade": 1.}
+        trade = {"trade": 1., "evade": 1.}
+        close = ([check, trade], [{}], check, True)
+        clear = ([{"trade": 1.}], [{"check": 1.}], None, False)
+        for comparisons in ([close, clear], [clear, close]):
+            model = Readout(policy={"check": .1, "trade": .1, "evade": 1.})
+            counts = dict.fromkeys(model.policy, 2)
+            self.assertTrue(refine_policy(model, model.policy.copy(), counts, comparisons, .15))
+            self.assertAlmostEqual(model.policy["trade"] - model.policy["check"], .15)
+            self.assertEqual(model.policy["evade"], 1.)
+
     def test_conflicting_near_tie_can_switch_to_teacher_choice(self):
         # The second example needs z above y. In the first example either
         # x or y is acceptable, but only x can beat z in both rankings.

@@ -558,3 +558,23 @@ python policy_probe.py master-00027:19 Qb7 Bxc4 c5c6 b8c6 d5d4 --patch 2 c5 --mo
 ```
 
 At 17 moving Qb3 back to d1 removes the loss on b5. T1 flips ...b4 versus ...e6 (+0.94 to −3.67). Swapping the b3 state after block 2 gives −2.88 and +0.33. Nc4 then escapes with tempo. At 19 ...Qb7 both supports b4 and attacks d5. Moving c5 back to c6 blocks that diagonal and removes a defender from b4. T1 switches to ...Bxc4 (+0.37 to −0.65), with c5 swaps after block 2 giving −1.39 and +0.26. At 20 T1 prefers a3 and after ...bxa3 gives Rxa3 55%.
+
+### Carlsen–Thorhallsson, 22–32. Recaptures and development
+
+At 22 Ne3 both leaves Ba6's diagonal and supplies a missing recapture. T1 follows ...exd5 Nxd5 Nxd5 Qxd5. Returning Ba6 to c8 changes Ne3 versus Nh3 from +1.04 to −1.04. Transferring a6 after block 2 gives −0.52 and +0.41. Python drops the bishop signal too, but chooses dxe6 on the edit.
+
+```sh
+python policy_probe.py master-00027:23 Be7 exd5 e3b3 e3R e3B --patch 2 e3 --model results/queue-readout.json
+python policy_probe.py master-00027:25 Bd6 Be7 c7d8 --patch 4 c7 --model results/queue-readout.json
+```
+
+With Qe3, ...exd5 exd5+ opens the king file and T1 gives ...Kd8 89%. Leaving a rook on e3 preserves the preference for ...Be7 (+0.71), whereas a bishop reverses it (−1.51). Both e3 swaps with the bishop reverse the sign (−3.25 and +1.19). After Bxc4 the developing bishop can instead line up with Qc7 to meet e5 by ...Bxe5 (88%). Moving the queen to d8 flips ...Bd6 versus ...Be7 (+0.27 to −0.98). Both policies follow these changes. [Development during pawn exchanges](rules/opening/contested_chain.py)
+
+At 26 and 28 Ne2 frees short castling while f3 blocks the usual route. Returning f3 to f2 gives Nf3 in T1. At 27 either adjacent pawn can capture on e6. Turning off only the moving side's kingside castling plane (105) takes ...dxe6 minus ...fxe6 from +0.76 to essentially zero. Moving e4 to d4 changes it to −0.26, and exchanging e4 after block 1 gives −0.46 and +0.19. Python ties the captures in this control. At 29 castling would leave Nf6 to exf6 (73%) despite the new rook defense.
+
+```sh
+python policy_probe.py master-00027:30 Qe4 Bxd5 b8c6 --patch 2 c6 --model results/queue-readout.json
+python policy_probe.py master-00027:32 f4 Bxd5 c6b8 --patch 2 c6 --model results/queue-readout.json
+```
+
+At 30 Qe4 pins Nd5 to Ra8. Occupying c6 interrupts that line and switches the margin versus Bxd5 from +0.77 to −0.94. Swapping c6 gives −0.78 and +0.84. Python reverses the pair but selects Qe2 on the edit. At 32 the knight on c6 now matters at the end of Bxd5 exd5 Qxd5 Qxe5+ Qxe5 Nxe5. Removing it to b8 reverses f4 versus Bxd5 (+0.66 to −1.03, swaps −1.32 and +0.35). Both policies then choose Bxd5. [Recovering the pawn with check](rules/material/bishop_exchanges.py)

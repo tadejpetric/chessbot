@@ -71,3 +71,25 @@ def checking_clearance(context, moves):
                                        "The alternative knight recapture would expose the queen to a bishop.",),
                                       bindings=(("pinner", bishop), ("pinned", knight)),
                                       lines=((move, reply, take),))
+
+
+@rule(moves=moves_by(chess.QUEEN, capture=False))
+def queen_turns_knight_attack_into_pin(context, moves):
+    board = context.board
+    us = board.turn
+    rooks = board.pieces_mask(chess.ROOK, not us)
+    if not rooks:
+        return
+    for move in moves:
+        start, end = move.from_square, move.to_square
+        threats = board.attackers_mask(not us, start) & board.knights
+        if not threats or context.captures_on_landing(move):
+            continue
+        child = context.child(move)
+        for knight in chess.scan_forward(threats & child.attacks_mask(end)):
+            for rook in chess.scan_forward(rooks):
+                if chess.between(end, rook) & child.occupied != chess.BB_SQUARES[knight]:
+                    continue
+                yield Explanation(move, "queen_escapes_knight_and_pins_it_to_rook",
+                                  ("The queen escapes the knight and attacks it along a line to a rook.",),
+                                  bindings=(("knight", knight), ("rook", rook)), lines=((move,),))

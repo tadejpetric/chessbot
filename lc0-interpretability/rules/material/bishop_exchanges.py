@@ -23,7 +23,26 @@ def minor_exchange_center_with_queen_recapture(context):
         for take in child.generate_legal_captures(from_mask=enemy_pawns, to_mask=square):
             after = play(child, take)
             for reply in after.generate_legal_captures(from_mask=own_queens, to_mask=square):
-                if exchange_on(play(after, reply), land)[0] > 0:
+                taken = play(after, reply)
+                if exchange_on(taken, land)[0] > 0:
+                    continue
+                # The apparent extra pawn can be returned with check on
+                # a neighboring square even if the queen itself is safe.
+                counters = []
+                pawns = taken.pieces_mask(chess.PAWN, color) & CENTER
+                for counter in taken.generate_legal_captures(to_mask=pawns):
+                    if not taken.gives_check(counter):
+                        continue
+                    checked = play(taken, counter)
+                    loss, line = exchange_on(checked, counter.to_square)
+                    if not loss:
+                        counters.append((move, take, reply, counter, *line))
+                if counters:
+                    yield Explanation(
+                        move, "queen_recapture_allows_recovery_of_center_pawn_with_check",
+                        ("Taking back with the queen lets the opponent regain a central pawn with check.",),
+                        lines=tuple(counters),
+                    )
                     continue
                 yield Explanation(
                     move, "bishop_takes_central_knight_with_queen_recapture",

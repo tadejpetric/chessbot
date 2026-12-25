@@ -3,6 +3,7 @@
 import chess
 
 from ..core import Explanation
+from ..geometry import play
 from ..queries import CENTER, moves_by
 from ..registry import rule
 
@@ -111,11 +112,20 @@ def knight_develops_around_f_pawn(context, moves):
     board = context.board
     us = board.turn
     third = chess.BB_RANK_3 if us else chess.BB_RANK_6
-    if not board.pieces_mask(chess.PAWN, us) & third & chess.BB_FILE_F:
+    if (not board.pieces_mask(chess.PAWN, us) & third & chess.BB_FILE_F
+            or not board.has_kingside_castling_rights(us)):
         return
     for move in moves:
-        if (chess.BB_SQUARES[move.to_square] & chess.BB_FILE_H
-                and not context.captures_on_landing(move) and board.has_kingside_castling_rights(us)):
+        if not chess.BB_SQUARES[move.from_square] & chess.BB_FILE_G or context.captures_on_landing(move):
+            continue
+        if chess.BB_SQUARES[move.to_square] & chess.BB_FILE_E:
+            ready = play(context.child(move), chess.Move.null())
+            if any(ready.is_kingside_castling(castle) for castle in ready.generate_castling_moves()):
+                yield Explanation(move, "knight_develops_inward_around_f_pawn_clearing_castling",
+                                  ("With the f-pawn occupying the normal development square, the knight"
+                                   " develops inward to the e-file and clears short castling.",),
+                                  lines=((move,),))
+        elif chess.BB_SQUARES[move.to_square] & chess.BB_FILE_H:
             if any(other.from_square == move.from_square and chess.BB_SQUARES[other.to_square] & chess.BB_FILE_E
                    and not context.captures_on_landing(other) for other in moves):
                 continue

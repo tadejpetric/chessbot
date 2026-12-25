@@ -75,3 +75,45 @@ class ThorhallssonTests(QueueCase):
         self.assertFeature(board, "b6b7", feature, {chess.D5: None, chess.D4: "P"})
         self.assertFeature(board, "b6b7", feature, {chess.C5: None})
         self.assertFeature(board, "b6b7", feature, {chess.C4: None})
+
+    def test_defender_reaches_the_end_of_the_pawn_exchange(self):
+        board = replay("master-00027:22")
+        feature = "knight_leaves_bishop_attack_to_save_center_pawn"
+        analysis = self.assertFeature(board, "c4e3", feature, {chess.A6: None, chess.C8: "b"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "Ne3 exd5 Nxd5 Nxd5 Qxd5")
+        self.assertFeature(board, "c4e3", feature, {chess.E4: None, chess.B3: None})
+
+    def test_either_heavy_piece_can_give_the_discovered_check(self):
+        board = replay("master-00027:23")
+        feature = "develop_bishop_to_screen_discovered_recapture_check"
+        analysis = self.assertFeature(board, "f8e7", feature, {chess.E3: None, chess.B3: "Q"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual({line_san(board, line) for line in witness.lines}, {"Be7", "exd5 exd5+"})
+        board.set_piece_at(chess.E3, chess.Piece(chess.ROOK, chess.WHITE))
+        self.assertFeature(board, "f8e7", feature, {chess.E3: "B"})
+        self.assertFeature(board.mirror(), "f1e2", feature)
+
+    def test_bishop_battery_meets_the_pawn_chase(self):
+        board = replay("master-00027:25")
+        feature = "develop_bishop_with_queen_behind_to_meet_knight_chase"
+        analysis = self.assertFeature(board, "f8d6", feature, {chess.C7: None, chess.D8: "q"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "Bd6 e5 Bxe5")
+        self.assertFeature(board, "f8d6", feature, {chess.F6: None, chess.G8: "n"})
+
+    def test_castling_rook_does_not_save_a_knight_from_a_pawn(self):
+        feature = "castle_connects_rook_to_minor_on_half_open_f_file"
+        board = replay("master-00027:29")
+        board.set_piece_at(chess.E5, None)
+        board.set_piece_at(chess.E4, chess.Piece(chess.PAWN, chess.WHITE))
+        self.assertFeature(board, "e8g8", feature, {chess.E4: None, chess.E5: "P"})
+
+    def test_exchange_can_give_the_pawn_back_with_check(self):
+        board = replay("master-00027:32")
+        feature = "queen_recapture_allows_recovery_of_center_pawn_with_check"
+        analysis = self.assertFeature(board, "c4d5", feature, {chess.C6: None, chess.B8: "n"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "Bxd5 exd5 Qxd5 Qxe5+ Qxe5 Nxe5")
+        self.assertFeature(board, "c4d5", feature, {chess.C7: None, chess.B7: "q"})
+        self.assertFeature(board, "c4d5", feature, {chess.E6: None})

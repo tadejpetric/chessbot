@@ -342,6 +342,39 @@ def prioritize_moves(model, training_examples):
         refine_policy(model, fitted, counts, comparisons, margin=0.15)
 
 
+def score_difference(first, second):
+    """Canonical linear comparison, independent of evidence the moves share."""
+    diff = first.copy()
+    for name, value in second.items():
+        diff[name] = diff.get(name, 0.) - value
+    return tuple(sorted((name, value) for name, value in diff.items() if value))
+
+
+def policy_orderings(model, comparisons, margin):
+    """Resolve directly conflicting rankings before projecting the readout.
+
+    Two boards can compare the same pair of ideas even when they share no
+    moves. Give a clear T1 choice precedence over a preference within a
+    near tie. Otherwise the projection can spend every pass enforcing both
+    signs of the same inequality.
+    """
+    ordered = {}
+    for good, others, preferred, _ in sorted(comparisons, key=lambda row: len(row[0])):
+        candidates = sorted(good, key=model.policy_score, reverse=True)
+        if preferred and model.policy_score(preferred) >= model.policy_score(candidates[0]) - margin:
+            candidates.remove(preferred)
+            candidates.insert(0, preferred)
+        for winner in candidates:
+            if winner in others:
+                continue
+            differences = [score_difference(winner, rival) for rival in others + good if rival != winner]
+            if any(tuple((name, -value) for name, value in diff) in ordered for diff in differences):
+                continue
+            ordered.update(dict.fromkeys(differences))
+            break
+    return ordered
+
+
 def refine_policy(model, fitted, counts, comparisons, margin):
     """Retract unnecessary ranking corrections while retaining the chosen moves.
 
@@ -352,19 +385,9 @@ def refine_policy(model, fitted, counts, comparisons, margin):
     from the initial fit charges once per move using each coefficient.
     """
     constraints = {}
-    for good, others, preferred, _ in comparisons:
-        winner = max(good, key=model.policy_score)
-        if preferred and model.policy_score(preferred) >= model.policy_score(winner) - margin:
-            winner = preferred
-        for rival in others + good:
-            if rival == winner:
-                continue
-            diff = winner.copy()
-            for name, value in rival.items():
-                diff[name] = diff.get(name, 0.) - value
-            terms = tuple((name, value, value / counts[name]) for name, value in sorted(diff.items()) if value)
-            if terms:
-                constraints[terms] = sum(value * step for _, value, step in terms)
+    for diff in policy_orderings(model, comparisons, margin):
+        terms = tuple((name, value, value / counts[name]) for name, value in diff)
+        constraints[terms] = sum(value * step for _, value, step in terms)
     if not constraints:
         return False
     weights = fitted.copy()

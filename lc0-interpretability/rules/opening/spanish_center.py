@@ -85,10 +85,12 @@ def castle_around_missing_f_pawn(context):
             continue
         child = context.child(move)
         rook = child.king(us) - 1
+        minors = child.attacks_mask(rook) & (board.bishops | board.knights) & board.occupied_co[us] & chess.BB_FILE_F
         if (missing_f_pawn(board, us) and chess.BB_SQUARES[rook] & child.rooks
-                and child.attacks_mask(rook) & (board.bishops | board.knights) & board.occupied_co[us] & chess.BB_FILE_F):
+                and minors and not exchange_on(child, chess.lsb(minors))[0]):
             yield Explanation(move, "castle_connects_rook_to_minor_on_half_open_f_file",
-                              ("Castling brings a rook behind a minor piece on the half-open f-file.",),
+                              ("Castling brings a rook behind a minor piece on the half-open f-file"
+                               " without leaving the minor piece on a losing square.",),
                               lines=((move,),))
         if (missing_f_pawn(board, not us) and board.pieces_mask(chess.PAWN, us) & chess.BB_FILE_F
                 and board.pieces_mask(chess.KNIGHT, not us) & chess.BB_FILE_F

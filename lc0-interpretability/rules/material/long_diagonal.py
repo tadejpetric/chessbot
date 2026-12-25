@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import play
+from ..geometry import exchange_on, play
 from ..queries import CENTER, moves_by
 from ..registry import rule
 
@@ -18,10 +18,12 @@ def pawn_capture_chain(context, moves):
         targets = chess.BB_PAWN_ATTACKS[us][end] & enemy
         if not targets:
             continue
+        attackers = board.attackers_mask(not us, start) & board.bishops
         if (chess.BB_SQUARES[start] & CENTER and targets & (chess.BB_FILE_D | chess.BB_FILE_E)
-                and board.attackers_mask(not us, start) & board.bishops):
+                and attackers and not any(exchange_on(board, b)[0] for b in chess.scan_forward(attackers))):
             yield Explanation(move, "center_pawn_escapes_bishop_with_chain_capture",
-                              ("The center pawn leaves a bishop attack by taking a pawn and attacking another.",),
+                              ("The center pawn takes a pawn and attacks another while escaping a bishop"
+                               " that cannot itself be won immediately.",),
                               bindings=(("target", chess.lsb(targets)),))
         sixth = chess.BB_RANK_6 if us else chess.BB_RANK_3
         if chess.BB_SQUARES[end] & sixth and targets & (chess.BB_FILE_D | chess.BB_FILE_E):
