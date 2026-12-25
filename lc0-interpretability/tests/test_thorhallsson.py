@@ -156,3 +156,34 @@ class ThorhallssonTests(QueueCase):
         feature = "short_edge_push_creates_exit_from_screened_queen_diagonal"
         self.assertFeature(board, "h2h3", feature, {chess.D1: None, chess.F1: "R"})
         self.assertFeature(board, "h2h3", feature, {chess.C6: None})
+
+    def test_rook_offer_requires_recovery_against_every_evasion(self):
+        board = replay("master-00027:54")
+        feature = "rook_removes_pawn_guard_then_queen_checks_to_recover_rook"
+        analysis = self.assertFeature(board, "d1d7", feature, {chess.C6: None, chess.B8: "n"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual({line_san(board, line) for line in witness.lines},
+                         {f"Rxd7 Rxd7 Qxe6+ {king} Qxd7" for king in ("Kf8", "Kg7", "Kh7", "Kh8")})
+        self.assertFeature(board.mirror(), "d8d2", feature)
+        # Without the bishop, the rook itself can block the check.
+        self.assertFeature(board, "d1d7", feature, {chess.E7: None})
+        board.remove_piece_at(chess.E7)
+        for san in ("Rxd7", "Rxd7", "Qxe6+", "Rf7"):
+            board.push_san(san)
+
+    def test_exchange_king_cover_first_when_rook_can_still_take(self):
+        board = replay("master-00027:52")
+        feature = "trade_attacked_pawn_before_rook_offer_with_queen_check"
+        self.assertFeature(board, "h5g6", feature, {chess.B7: None, chess.B8: "r"})
+        self.assertFeature(board, "h5g6", feature, {chess.H7: None})
+
+    def test_evasion_protects_the_piece_beside_the_forked_rook(self):
+        board = replay("master-00027:57")
+        feature = "king_guards_minor_avoiding_pin_after_queen_takes_rook"
+        analysis = self.assertFeature(board, "g8f8", feature, {chess.D7: None, chess.B7: "r"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        for escape, take in witness.lines:
+            child = board.copy()
+            child.push(escape)
+            child.push(take)
+            self.assertEqual(child.is_pinned(chess.BLACK, chess.E7), escape != witness.move)

@@ -140,7 +140,8 @@ def king_steps_off_diagonal(context, moves):
             continue
         if not board.pieces_mask(chess.PAWN, us) & chess.BB_FILE_H:
             continue
-        if exposed and board.pieces_mask(chess.PAWN, us) & chess.BB_FILE_H & chess.BB_KING_ATTACKS[end]:
+        shelter = board.pieces_mask(chess.PAWN, us) & chess.BB_FILE_H & chess.BB_KING_ATTACKS[end]
+        if exposed and shelter and not board.attackers_mask(not us, chess.lsb(shelter)) & board.pawns:
             yield Explanation(move, "king_leaves_open_g_file_for_h_pawn_shelter",
                               ("The king steps off its open file to shelter behind the h-pawn.",),
                               lines=((move,),))

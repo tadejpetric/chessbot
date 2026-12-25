@@ -149,3 +149,132 @@ def king_keeps_queen_guard(context):
                                       ("Capturing the checking rook would expose the queen."
                                        " A king move preserves the rook's ability to recapture on the queen's square.",),
                                       lines=((move,), (rook_take, *line)))
+
+
+def recover_rook_after_check(checked, queen, target):
+    """Return one safe queen capture of the rook per legal answer to check."""
+    lines = []
+    for reply in checked.legal_moves:
+        after = play(checked, reply)
+        back = chess.Move(queen, target)
+        if (after.piece_type_at(target) != chess.ROOK or not after.is_legal(back)
+                or exchange_on(play(after, back), target)[0]):
+            return ()
+        lines.append((reply, back))
+    return tuple(lines)
+
+
+@rule(moves=moves_by(chess.ROOK, target=chess.PAWN))
+def remove_guard_with_rook(context, moves):
+    board = context.board
+    us = board.turn
+    queens = board.pieces_mask(chess.QUEEN, us)
+    if not queens:
+        return
+    for move in moves:
+        end = move.to_square
+        guarded = board.attacks_mask(end) & board.pieces_mask(chess.PAWN, not us)
+        takes = context.captures_on_landing(move)
+        if not guarded or len(takes) != 1 or board.piece_type_at(takes[0].from_square) != chess.ROOK:
+            continue
+        take, = takes
+        taken = play(context.child(move), take)
+        for check in taken.generate_legal_captures(from_mask=queens, to_mask=guarded):
+            if not taken.gives_check(check):
+                continue
+            checked = play(taken, check)
+            recoveries = recover_rook_after_check(checked, check.to_square, end)
+            if not recoveries:
+                continue
+            yield Explanation(move, "rook_removes_pawn_guard_then_queen_checks_to_recover_rook",
+                              ("The rook removes a pawn guarding another pawn. If the rook is taken,"
+                               " the queen takes that second pawn with check and can recover the rook"
+                               " after every legal evasion.",),
+                              lines=tuple((move, take, check, *line) for line in recoveries))
+            yield from trade_before_rook_capture(context, move, take, check)
+
+
+def trade_before_rook_capture(context, rook_take, reply, check):
+    """Exchange a wing pawn while the opponent can still take it."""
+    board = context.board
+    us = board.turn
+    king = board.king(not us)
+    if king is None:
+        return
+    shelter = chess.BB_KING_ATTACKS[king] & board.pieces_mask(chess.PAWN, not us)
+    for move in context.query(moves_by(chess.PAWN, target=chess.PAWN)):
+        if not board.attacks_mask(move.to_square) & chess.BB_SQUARES[move.from_square]:
+            continue
+        for take in context.captures_on_landing(move):
+            if not chess.BB_SQUARES[take.from_square] & shelter:
+                continue
+            after = play(context.child(move), take)
+            if not after.is_legal(rook_take):
+                continue
+            offered = play(after, rook_take)
+            if not offered.is_legal(reply):
+                continue
+            taken = play(offered, reply)
+            if not taken.is_legal(check) or not taken.gives_check(check):
+                continue
+            recoveries = recover_rook_after_check(play(taken, check), check.to_square, rook_take.to_square)
+            if recoveries:
+                yield Explanation(move, "trade_attacked_pawn_before_rook_offer_with_queen_check",
+                                  ("A pawn exchange can draw a pawn out of the enemy king's shelter."
+                                   " The rook offer and checking recovery remain available.",),
+                                  lines=tuple((move, take, rook_take, reply, check, *line) for line in recoveries))
+
+
+@rule(moves=moves_by(chess.QUEEN, target=chess.PAWN))
+def queen_released_by_rook(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        if context.captures_on_landing(move):
+            continue
+        child = context.child(move)
+        guarded = board.pieces_mask(chess.PAWN, us) & ~child.attacks_mask(move.to_square)
+        for take in child.generate_legal_captures(from_mask=board.rooks, to_mask=guarded):
+            after = play(child, take)
+            for back in after.generate_legal_captures(from_mask=board.rooks, to_mask=chess.BB_SQUARES[take.to_square]):
+                # The rook may already have interposed between the queen
+                # and the pawn, taking over the defense on that line.
+                between = chess.between(move.from_square, take.to_square) & board.occupied
+                if (not board.attacks_mask(move.from_square) & chess.BB_SQUARES[take.to_square]
+                        and between != chess.BB_SQUARES[back.from_square]):
+                    continue
+                if not exchange_on(play(after, back), take.to_square)[0]:
+                    yield Explanation(move, "queen_takes_free_pawn_leaving_rook_to_cover_entry",
+                                      ("The queen can take a pawn and leave the defense of another to the rook."
+                                       " A rook invasion on that pawn permits a rook recapture.",),
+                                      lines=((move, take, back),))
+
+
+@rule(when=in_check)
+def king_covers_minor_after_rook_fork(context):
+    board = context.board
+    us = board.turn
+    checkers = board.checkers_mask() & board.queens
+    rooks = board.pieces_mask(chess.ROOK, us)
+    minors = board.occupied_co[us] & (board.bishops | board.knights)
+    if not checkers or not rooks or not minors:
+        return
+    candidates = []
+    for move in context.query(moves_by(chess.KING, capture=False)):
+        child = context.child(move)
+        for take in child.generate_legal_captures(from_mask=checkers, to_mask=rooks):
+            after = play(child, take)
+            if exchange_on(after, take.to_square)[0]:
+                continue
+            for minor in chess.scan_forward(after.attacks_mask(take.to_square) & minors):
+                candidates.append((move, take, minor, after.is_pinned(us, minor)))
+    for move, take, minor, pinned in candidates:
+        if pinned or not chess.BB_KING_ATTACKS[move.to_square] & chess.BB_SQUARES[minor]:
+            continue
+        pins = tuple((alternative, capture) for alternative, capture, target, pin in candidates
+                     if pin and capture == take and minor == target)
+        if pins:
+            yield Explanation(move, "king_guards_minor_avoiding_pin_after_queen_takes_rook",
+                              ("After the checking queen takes a rook, this king move covers the attacked"
+                               " minor piece. Another escape would pin it to the king.",),
+                              bindings=(("minor", minor),), lines=((move, take), *pins))

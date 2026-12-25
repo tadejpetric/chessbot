@@ -598,3 +598,17 @@ python policy_probe.py master-00027:48 h3 a4 c6 --patch 2 c6 --model results/que
 ```
 
 The other role of Nc6 is to interrupt Qc4's defense of a4. At 46 after a4 Nb4, Bxb4 allows ...cxb4+ (80%). Ra1 instead allows ...Nd5 which hits Bc3 and f4. T1 gives Bd2 84% there. Moving Nc6 back to b8 flips Ra1 versus a4 (+0.15 to −0.72). With Rd1, ...Qxa3 allows Rxd7. Putting Bc3 back on d2 blocks that line and reverses ...Ra8 versus ...Qxa3 (+0.79 to −0.77, swaps −0.06 and +0.75). At 48 h3 prepares Kh2 while keeping the d-file pressure. Removing Nc6 changes h3 versus a4 from +0.68 to −1.21. Both models switch on these three controls. [Edge-file pressure](rules/flank/queen_on_edge_file.py)
+
+### Carlsen–Thorhallsson, 51–60. Recovering a rook with check
+
+```sh
+python policy_probe.py master-00027:52 hxg6 Rxd7 b7b8 --patch 1 b7 --model results/queue-readout.json
+python policy_probe.py master-00027:54 Rxd7 Ra1 c6b8 e7 --patch 8 d7 --model results/queue-readout.json
+python policy_probe.py master-00027:57 Kf8 Kg7 d7b7 --patch 1 d7 --model results/queue-readout.json
+```
+
+With Rb7 already covering d7, ...Qxa3 becomes attractive. T1 follows hxg6 hxg6 Rxd7 Rxd7 Qxe6+ Kf8 Qxd7. Putting the rook on b8 at 52 removes the recapture. T1 reverses hxg6 versus Rxd7 (+0.67 to −1.15). Python also reverses the pair but selects Ra1 on the edit.
+
+[The rook offer](rules/material/rook_and_queen_deflection.py) removes d7's guard of e6, drawing the rook onto a square the queen can take after checking on e6. All four king moves then allow Qxd7. The first recapture is optional. T1 also gives ...Qb3 34%. With the knight on b8 a second recapture ...Nxd7 appears. This reverses Rxd7 versus Ra1 (+2.08 to −2.30) and exchanging only d7 after block 8 gives −1.16 and +1.40. With Be7 removed T1 still prefers Rxd7, but ...Rf7 can interpose, so the recovery rule no longer applies.
+
+At 57 ...Kf8 defends the bishop. After ...Kg7 or ...Kh7, Qxd7 pins Be7. Moving the forked rook to b7 changes ...Kf8 versus ...Kg7 from +1.22 to −1.39. The d7 swaps after block 1 give approximately zero and +0.43. Python loses the pin distinction and ties the escapes on this edit.
