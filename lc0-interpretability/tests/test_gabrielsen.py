@@ -264,3 +264,58 @@ class GabrielsenTests(QueueCase):
         board.push_san("Rxa6")
         self.assertFeature(board, "b5d4", "knight_takes_pawn_with_check_and_bishop_recapture",
                            {chess.F3: None, chess.G3: "K"})
+
+    def test_knight_retreat_covers_blockade_and_changes_rook_target(self):
+        board = replay("master-00026:66")
+        feature = "knight_escapes_double_attack_supporting_blockade_exchange"
+        analysis = self.assertFeature(board, "d2f3", feature, {chess.B2: None})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "Nf3 Nd4 Bxd4 Bxd4 Nxd4")
+        for ply in (67, 69):
+            board = replay(f"master-00026:{ply}")
+            self.assertFeature(board, "b2e2", "rook_attacks_loose_bishop_beside_knight_screening_king",
+                               {chess.F3: None})
+
+    def test_attack_keeps_the_pawn_break_supported(self):
+        board = replay("master-00026:68")
+        feature = "edge_pawn_prepares_supported_break_against_bishop"
+        analysis = self.assertFeature(board, "h2h4", feature, {chess.G4: None})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual({line_san(board, line) for line in witness.lines}, {"h4 Bxh4+ Kxh4", "h4 Bxh4+ Nxh4"})
+        self.assertFeature(board.mirror(), "h7h5", feature)
+        board.push_san("h4")
+        board.push_san("d4")
+        self.assertFeature(board, "e3f4", "bishop_escapes_pawn_keeping_support_for_break",
+                           {chess.D4: None, chess.D5: "p"})
+        board = replay("master-00026:76")
+        self.assertFeature(board, "g4g5", "pawn_chases_bishop_with_edge_pawn_recapture", {chess.H4: None})
+
+    def test_knight_check_and_rook_entry_change_the_passer_guard(self):
+        board = replay("master-00026:72")
+        feature = "rook_evades_knight_behind_passer_whose_guard_can_invade"
+        analysis = self.assertFeature(board, "a6b6", feature, {chess.B4: None})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "Rb6 b3 g5 Ne4+ Kh3 Rf2 Rxb3")
+        self.assertIsNone(witness.strength)
+        self.assertFeature(board.mirror(), "a3b3", feature)
+        board.push_san("Ra7")
+        feature = "knight_check_forces_king_away_and_supports_rook_attack_on_minors"
+        analysis = self.assertFeature(board, "c5e4", feature, {chess.F3: None})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "Ne4+ Kh3 Rf2 Ne5 Rxf4")
+        # Moving the pawn gives the checked king an extra flight to g4.
+        self.assertFeature(board, "c5e4", feature, {chess.G4: None, chess.G5: "P"})
+
+    def test_rook_stays_beyond_the_kings_reach_during_two_checks(self):
+        board = replay("master-00026:79")
+        feature = "rook_retreat_keeps_bishop_target_through_knight_checks"
+        analysis = self.assertFeature(board, "f3f1", feature, {chess.E4: None, chess.C5: "n"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertIn("Rf1 gxf6 Nxf6+ Kg3 Nh5+ Kg2 Rxf4", {line_san(board, line) for line in witness.lines})
+        self.assertFeature(board.mirror(), "f6f8", feature)
+        for move in ("Rf2", "gxf6", "Nxf6+", "Kg3", "Nh5+", "Kxf2"):
+            board.push_san(move)
+        self.assertFalse(board.pieces(chess.ROOK, chess.BLACK))
+        board = replay("master-00026:81")
+        self.assertFeature(board, "h6g5", "pawn_saves_bishop_and_starts_knight_backed_bishop_exchange",
+                           {chess.E4: None})

@@ -498,3 +498,20 @@ python policy_probe.py master-00026:63 Nxd4+ Bxd4 f3g3 --patch 10 d4 --model res
 | 63 Kf3 to g3 | +2.25 | −0.44 | −0.67 | +2.26 | ...Bxd4 |
 
 An exception at 59 is moving b4 back to b5. T1 still plays ...Ne4 when the knight has extra exits, while Python chooses ...h5. At 61 ...Nb5 adds a [checking capture](rules/material/checking_pawn_capture.py) after Rxa6. The king edit at 63 removes the check. The d4 swap at the final block shows that the destination state can change the relative scores even with the two source queries held fixed.
+
+### Rook attacks after knight checks
+
+At 66 the attacked knight can return to f3 and control d4. T1 follows Nf3 Nd4 Bxd4 Bxd4 Nxd4 if the other knight tries to block the d-pawn. Removing the b2 rook makes Nxb3 the first choice for both policies. At 67 and 69 T1 prefers ...Re2 to ...d4, threatening the loose bishop beside a knight that screens the king. Removing Nf3 reverses both comparisons, as does swapping just the final e2 state. This transfers to the [rook rule](rules/material/rook_against_minors.py) in the pairwise comparison. The top moves on those edits differ.
+
+The [edge pawn](rules/flank/edge_pawn_break.py) supports g5. At 68, without g4 both policies switch from h4 to Rb6. At 70 Bf4 evades the pawn attack while covering g5. Returning d4 to d5 switches both policies to g5. At 76 moving the h-pawn back to h2 flips g5 versus Ne5 from +0.80 to −0.39 for T1.
+
+At 71 ...Nc5 attacks the rook and gives access to e4. After the played Ra7 at 73, ...Ne4+ forces Kh3. The knight now supports ...Rf2, attacking Nf3 with Bf4 behind it. T1 gives ...Rxf4 59% after Ne5, and ...Rxf3+ 51% after g5. Its preferred rook move at 72 is Rb6. One continuation in the rules is Rb6 b3 g5 Ne4+ Kh3 Rf2 Rxb3. With g4 vacated, Kg4 is also legal. The knight check has a unique reply only in the first variation. T1 switches to Ra7 if the b-pawn is removed or moved back to b5. The current rule loses the Rb6 signal on removal but retains it on b5.
+
+```sh
+python policy_probe.py master-00026:69 Re2 d4 f3 --patch 10 e2 --model results/queue-readout.json
+python policy_probe.py master-00026:73 Ne4+ d3 f3 --patch 2 f3 --model results/queue-readout.json
+python policy_probe.py master-00026:79 Rf1 Ra3 e4c5 --patch 1 e4 --model results/queue-readout.json
+python policy_probe.py master-00026:80 Rxf7 gxf6 e4c5 --patch 1 e4 --model results/queue-readout.json
+```
+
+At 79 ...Rf1 keeps the bishop in view. After gxf6 Nxf6+ Kg3 Nh5+ Kg2, ...Rxf4 wins the bishop. Starting with ...Rf2 allows Kxf2 on the second check, which T1 chooses with 99%. Both policies switch from ...Rf1 to ...Ra3 after Ne4 moves to c5. On the played board at 80 the threat is reflected in the close contest between Rxf7 (19.6%) and gxf6 (18.9%). Moving Ne4 to c5 changes the pairwise margin from +0.04 to −1.14. At 81 ...hxg5 removes the pawn attacking the bishop and attacks the opposing bishop. Removing Ne4 reverses ...hxg5 versus ...h5+ (+0.49 to −0.66). The [exchange rule](rules/material/rook_and_knight_checks.py) drops out but the code favors ...Rg1+ on that edit.
