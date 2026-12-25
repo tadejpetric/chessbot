@@ -1,10 +1,31 @@
 import unittest
 
 from corpus import prioritize_moves, refine_policy
+from policy_fit import fit_queue_policy
 from predictor import Features, Prediction, Readout
 
 
 class PolicyRankingTests(unittest.TestCase):
+    def test_duplicated_feature_row_cannot_be_a_unique_winner(self):
+        target = Prediction({"a": .34, "b": .33, "c": .33}, [], None)
+        features = Features({"a": {"attack": 1.}, "b": {"attack": 1.}, "c": {"guard": 1.}}, {})
+        model = Readout(policy={"attack": 2.})
+        prioritize_moves(model, [(target, features, None, None, None)])
+        self.assertEqual(model.predict(target.policy, features).best_move, "c")
+
+    def test_soft_fit_uses_the_order_of_the_other_legal_moves(self):
+        # Both boards have the same T1 winner. Swapping the two weaker
+        # probabilities must reverse their ordering without changing it.
+        features = Features({"a": {"guard": 1.}, "b": {"attack": 1.}, "c": {"develop": 1.}}, {})
+        for b, c in ((.3, .1), (.1, .3)):
+            target = Prediction({"a": .6, "b": b, "c": c}, [], None)
+            model = Readout()
+            fit_queue_policy(model, [(target, features, None, None, None)], 20)
+            predicted = model.predict(target.policy, features)
+            self.assertEqual(predicted.best_move, "a")
+            self.assertEqual(predicted.policy["b"] > predicted.policy["c"], b > c)
+            self.assertEqual(set(model.policy), {"guard", "attack", "develop"})
+
     def test_clear_preference_overrides_reverse_preference_in_a_near_tie(self):
         # A check and an exchange both evade the attack on the first
         # board. Elsewhere only the exchange earns T1's preference.

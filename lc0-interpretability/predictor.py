@@ -45,7 +45,7 @@ class Features:
             else:
                 # The position heads see the presence of a candidate feature.
                 # A position-specific magnitude can be emitted under its own ID.
-                if position.setdefault(match.rule, 1.) != 1.:
+                if not match.policy_only and position.setdefault(match.rule, 1.) != 1.:
                     raise ValueError(f"Use a distinct position feature ID for {match.rule}")
                 terms = moves.setdefault(match.move.uci(), {})
             previous = terms.setdefault(match.rule, match.activation)
@@ -91,12 +91,13 @@ class Readout:
         return Prediction(dict(zip(moves, probabilities(logits), strict=True)),
                           probabilities(value), None if length is None else max(0., length))
 
-    def update(self, target, features, rate):
-        predicted = self.predict(target.policy, features)
-        for move, terms in features.moves.items():
-            error = rate * (target.policy[move] - predicted.policy[move])
-            for name, activation in terms.items():
-                self.policy[name] = self.policy.get(name, 0.) + activation * error
+    def update(self, target, features, rate, *, policy=True):
+        predicted = self.predict(target.policy if policy else (), features)
+        if policy:
+            for move, terms in features.moves.items():
+                error = rate * (target.policy[move] - predicted.policy[move])
+                for name, activation in terms.items():
+                    self.policy[name] = self.policy.get(name, 0.) + activation * error
         delta = [rate * (t - p) for t, p in zip(target.wdl, predicted.wdl, strict=True)]
         for i, change in enumerate(delta):
             self.value_bias[i] += change

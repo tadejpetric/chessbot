@@ -612,3 +612,20 @@ With Rb7 already covering d7, ...Qxa3 becomes attractive. T1 follows hxg6 hxg6 R
 [The rook offer](rules/material/rook_and_queen_deflection.py) removes d7's guard of e6, drawing the rook onto a square the queen can take after checking on e6. All four king moves then allow Qxd7. The first recapture is optional. T1 also gives ...Qb3 34%. With the knight on b8 a second recapture ...Nxd7 appears. This reverses Rxd7 versus Ra1 (+2.08 to −2.30) and exchanging only d7 after block 8 gives −1.16 and +1.40. With Be7 removed T1 still prefers Rxd7, but ...Rf7 can interpose, so the recovery rule no longer applies.
 
 At 57 ...Kf8 defends the bishop. After ...Kg7 or ...Kh7, Qxd7 pins Be7. Moving the forked rook to b7 changes ...Kf8 versus ...Kg7 from +1.22 to −1.39. The d7 swaps after block 1 give approximately zero and +0.43. Python loses the pin distinction and ties the escapes on this edit.
+
+### Shared move activity and three Sicilian controls
+
+At Carlsen–Thorhallsson 61, ...Qe3+ leads ...Qc1+ by 0.64 logits. Each check has three replies. The former forces a king move while the latter permits Ne1. Removing Nf3 cuts the lead to 0.18. Swapping the f3 state from that edit after block 2 into the original brings it to 0.05. [Move activity](rules/activity.py) counts the legal replies and tests which pieces can respond. The same code describes quiet choices using development, guard changes and changes in reach outside enemy pawn control. The local exchange test gates credit for activity. These signals are behavioral approximations. The probe does not establish a literal reply counter in T1.
+
+Three earlier positions initially regressed. At master-00018 ply 5, T1 favors ...cxd4 over ...d5 by 3.69 logits. Adding pawn support with c2c3 or e4e3 reverses the pair to −1.27 or −2.95. At the next ply, T1 prefers Nxd4 to Qxd4 by 2.30. Removing Nb8 changes the margin to −0.78. Exchanging only the b8 state after block 2 gives +0.79 in the original and +0.82 in the edited board. At master-00012 ply 8, the same removal takes +2.93 to −0.76. T1 plays ...Nc6 after Qxd4 in both positions. [The knight capture](rules/opening/center_tension.py) can meet that development with Nxc6, leaving the queen home. It also checks for an undefended central pawn. Moving Nc3 to b1 at ply 8 allows ...Nxe4 and takes the margin to −3.99.
+
+```sh
+python policy_probe.py master-00027:61 Qe3+ Qc1+ f3 --patch 2 f3
+python policy_probe.py master-00018:5 cxd4 d5 c2c3 e4e3
+python policy_probe.py master-00018:6 Nxd4 Qxd4 b8 b8a6 --patch 2 b8
+python policy_probe.py master-00012:8 Nxd4 Qxd4 b8 c3b1 --patch 2 b8
+```
+
+With the queue through master-00027 ply 60 and the three corrections above, exact agreement on a 1,509-position development sample rose from 22.93% at 3293d95 to 30.48%. Ties for first fell from 20.48% to 0.40%. On a second sample of 1,584 positions, exact agreement rose from 23.36% to 29.48% and agreement within three points rose from 25.76% to 33.40%. The second sample gained 97 exact matches, improving in 48 games, declining in 10 and holding steady in 10. These are policy comparisons with T1 before search.
+
+Each sample uses 56 master games from IDs 1000–12999 and 12 TCEC games from IDs 1–699. Python Random seeds 521107 and 83625 select the games, then an offset per game for a stride of four. The first 110 master games and seven case games are excluded by board, turn, castling rights and legal en passant. Positions are deduplicated on those fields within and across samples. Neither sample contributed labels to the fit. The first sample informed feature selection.

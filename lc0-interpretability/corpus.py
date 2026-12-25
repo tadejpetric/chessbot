@@ -1,7 +1,6 @@
 """Collect checkpoint labels, fit sparse rule weights and measure fidelity on replayed PGNs."""
 
 import argparse
-from collections import Counter
 from contextlib import closing
 from dataclasses import asdict
 import hashlib
@@ -17,6 +16,7 @@ import chess
 import chess.pgn
 
 from dataloader import parse_locator
+from policy_fit import fit_queue_policy, prioritize_moves, refine_policy
 from position import GAME_ID, PLY
 from predictor import Features, Prediction, Readout, probabilities, rule_version
 from rules import analyze
@@ -245,248 +245,6 @@ def training_snapshot(db, version):
     return {"positions": count, "sha256": fingerprint.hexdigest()}
 
 
-def prioritize_moves(model, training_examples):
-    """Keep good alternatives and correct clear ranking errors in the policy readout."""
-    fitted = model.policy.copy()
-    counts = Counter()
-    comparisons = []
-    margin = 0.15
-    score = model.policy_score
-    for target, features, _, _, _ in training_examples:
-        peak = max(target.policy.values())
-        for terms in features.moves.values():
-            counts.update(terms.keys())
-        good, others = [], []
-        for move, prior in target.policy.items():
-            terms = features.moves.get(move, {})
-            group = good if peak - prior <= 0.03 else others
-            # Two moves with identical features cannot be made a unique
-            # first choice, even if both are close to the teacher.
-            if group is good and terms in good:
-                group = others
-            if terms not in group:
-                group.append(terms)
-        preferred = features.moves.get(target.best_move)
-        undecided = preferred and len(good) > 1 and score(preferred) >= max(map(score, good)) - margin
-        if others or undecided:
-            comparisons.append((good, others, preferred, undecided))
-
-    # A satisfied comparison stays satisfied until a feature on one of
-    # its moves changes. Track dependencies, retaining the original pass
-    # order even when a correction wakes another comparison mid-pass.
-    affected = {}
-    for index, (good, others, _, _) in enumerate(comparisons):
-        for terms in good + others:
-            for name in terms:
-                affected.setdefault(name, set()).add(index)
-    pending = set(range(len(comparisons)))
-    # Correcting a rare motif affects fewer other positions than changing
-    # a shared signal such as recapture. Minimize the weighted squared
-    # change, with one unit of cost per comparison using a coefficient.
-    scale = {name: 1. / len(indices) for name, indices in affected.items()}
-
-    # Chains of shared features can need many passes. Check the actual
-    # ordering after a complete pass, since a later example can undo a fix.
-    for iteration in range(4096):
-        # The goal is ordering. Once the preferred moves have had time
-        # to settle, give tight chains of shared features room to fit.
-        if iteration in (512, 1024, 2048):
-            margin /= 5
-        changed = False
-        if iteration == 128:
-            pending.update(range(len(comparisons)))
-        for index, (good, others, preferred, undecided) in enumerate(comparisons):
-            if index not in pending:
-                continue
-            pending.remove(index)
-            # Even if every legal reply is close, shared coefficients
-            # can disturb an initially correct ranking during early passes.
-            if not others and iteration >= 128:
-                continue
-            winner = max(good, key=score)
-            # Start with the teacher's move if the fitted scores are tied
-            # or a close alternative loses to a clearly worse move. Relax
-            # this preference once the ordering has had time to settle.
-            if iteration < 128 and undecided:
-                winner = preferred
-                rival = max(others + [terms for terms in good if terms != preferred], key=score)
-            else:
-                rival = max(others, key=score)
-                if iteration < 128 and preferred and score(winner) <= score(rival):
-                    winner = preferred
-            shortfall = margin - (score(winner) - score(rival))
-            if shortfall <= 1e-6:
-                continue
-            terms = winner.copy()
-            for name, activation in rival.items():
-                terms[name] = terms.get(name, 0.) - activation
-            squared = sum(scale[name] * activation ** 2 for name, activation in terms.items())
-            if not squared:
-                continue
-            for name, activation in terms.items():
-                change = shortfall * activation * scale[name] / squared
-                model.policy[name] = model.policy.get(name, 0.) + change
-                if activation:
-                    pending.update(affected[name])
-            changed = True
-        if not changed:
-            break
-        if iteration % 32 == 31:
-            if all(max(map(score, good)) > max(map(score, others)) + 1e-6
-                   for good, others, _, _ in comparisons if others):
-                break
-            # Try the joint projection while the fitted preferences for
-            # near ties are still intact. Repeated local corrections can
-            # otherwise erase a useful shared coefficient. If this choice
-            # of winners fails, let the ranking loop resolve the conflicts.
-            if iteration == 31 and refine_policy(model, fitted, counts, comparisons, margin):
-                improve_near_ties(model, counts, comparisons, affected)
-                return
-
-    if model.policy != fitted:
-        if refine_policy(model, fitted, counts, comparisons, margin=0.15):
-            improve_near_ties(model, counts, comparisons, affected)
-
-
-def score_difference(first, second):
-    """Canonical linear comparison, independent of evidence the moves share."""
-    diff = first.copy()
-    for name, value in second.items():
-        diff[name] = diff.get(name, 0.) - value
-    return tuple(sorted((name, value) for name, value in diff.items() if value))
-
-
-def improve_near_ties(model, counts, comparisons, affected):
-    """Prefer T1's exact choice when it preserves every other winner.
-
-    Start from an already verified ordering. Try one close alternative at
-    a time, rechecking only comparisons touched by the proposed changes.
-    Roll the trial back if it cannot preserve the other choices quickly.
-    """
-    score = model.policy_score
-    weights = model.policy
-    winners = [max(good, key=score) for good, *_ in comparisons]
-    for index, (_, others, preferred, _) in enumerate(comparisons):
-        if not preferred or preferred == winners[index] or preferred in others:
-            continue
-        pending = {index}
-        saved = weights.copy()
-        for _ in range(32):
-            if not pending:
-                break
-            for i in sorted(pending):
-                pending.remove(i)
-                good, rivals, _, _ = comparisons[i]
-                winner = preferred if i == index else winners[i]
-                rival = max((x for x in good + rivals if x != winner), key=score, default=None)
-                if rival is None:
-                    continue
-                gap = score(winner) - score(rival)
-                if gap > 1e-6:
-                    continue
-                diff = score_difference(winner, rival)
-                squared = sum(value * value / counts[name] for name, value in diff)
-                if not squared:
-                    pending.add(i)
-                    continue
-                step = (0.03 - gap) / squared
-                for name, value in diff:
-                    weights[name] = weights.get(name, 0.) + step * value / counts[name]
-                    pending.update(affected[name])
-        if pending:
-            weights.clear()
-            weights.update(saved)
-        else:
-            winners[index] = preferred
-
-
-def policy_orderings(model, comparisons, margin):
-    """Resolve directly conflicting rankings before projecting the readout.
-
-    Two boards can compare the same pair of ideas even when they share no
-    moves. Give a clear T1 choice precedence over a preference within a
-    near tie. Otherwise the projection can spend every pass enforcing both
-    signs of the same inequality.
-    """
-    ordered = {}
-    for good, others, preferred, _ in sorted(comparisons, key=lambda row: len(row[0])):
-        candidates = sorted(good, key=model.policy_score, reverse=True)
-        if preferred and model.policy_score(preferred) >= model.policy_score(candidates[0]) - margin:
-            candidates.remove(preferred)
-            candidates.insert(0, preferred)
-        for winner in candidates:
-            if winner in others:
-                continue
-            differences = [score_difference(winner, rival) for rival in others + good if rival != winner]
-            if any(tuple((name, -value) for name, value in diff) in ordered for diff in differences):
-                continue
-            ordered.update(dict.fromkeys(differences))
-            break
-    return ordered
-
-
-def refine_policy(model, fitted, counts, comparisons, margin):
-    """Retract unnecessary ranking corrections while retaining the chosen moves.
-
-    Once an acceptable winner has been found, the comparisons against
-    individual rivals are linear inequalities. Use Hildreth's projection
-    algorithm on them. Each multiplier tracks how much of a correction
-    remains necessary after other rules have changed. The squared distance
-    from the initial fit charges once per move using each coefficient.
-    """
-    constraints = {}
-    for diff in policy_orderings(model, comparisons, margin):
-        terms = tuple((name, value, value / counts[name]) for name, value in diff)
-        constraints[terms] = sum(value * step for _, value, step in terms)
-    if not constraints:
-        return False
-    weights = fitted.copy()
-    multipliers = dict.fromkeys(constraints, 0.)
-    active = list(constraints)
-    for iteration in range(4096):
-        if iteration == 256:
-            margin /= 5
-        for terms in active:
-            shortfall = margin
-            for name, value, _ in terms:
-                shortfall -= weights.get(name, 0.) * value
-            previous = multipliers[terms]
-            if shortfall <= 1e-8 and previous == 0.:
-                continue
-            correction = max(-previous, shortfall / constraints[terms])
-            multipliers[terms] += correction
-            for name, _, step in terms:
-                weights[name] = weights.get(name, 0.) + correction * step
-
-        if iteration % 16:
-            continue
-        active = []
-        ordered = True
-        for terms in constraints:
-            gap = sum(weights.get(name, 0.) * value for name, value, _ in terms)
-            if gap < margin or multipliers[terms]:
-                active.append(terms)
-            if gap <= 1e-6:
-                ordered = False
-        # A first sweep may already produce the right order but leave
-        # stale multipliers on constraints made slack later in the sweep.
-        if ordered and iteration:
-            break
-
-    # Competing near ties can make the preferred inequalities incompatible.
-    # Only use a refinement that still beats every unacceptable alternative.
-    def score(terms):
-        return sum(weights.get(name, 0.) * value for name, value in terms.items())
-
-    for good, others, _, _ in comparisons:
-        scores = list(map(score, good))
-        best = max(scores)
-        if scores.count(best) > 1 or (others and best <= max(map(score, others)) + 1e-6):
-            return False
-    model.policy = weights
-    return True
-
-
 def save_model(path, data):
     with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
         tmp = Path(file.name)
@@ -589,9 +347,9 @@ def main():
             for epoch in range(args.epochs):
                 training = queue if queue is not None else examples(db, "train", version)
                 for target, features, _, _, _ in training:
-                    model.update(target, features, 0.3 / math.sqrt(1 + epoch))
+                    model.update(target, features, 0.3 / math.sqrt(1 + epoch), policy=queue is None)
             if queue is not None:
-                prioritize_moves(model, queue)
+                fit_queue_policy(model, queue, args.epochs)
             save_model(args.model, dict(schema=1, teacher=json.loads(identity), rules=version,
                                         epochs=args.epochs, prioritize_moves=args.prioritize_moves,
                                         training=training_snapshot(db, version),

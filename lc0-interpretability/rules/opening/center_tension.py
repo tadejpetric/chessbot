@@ -3,9 +3,66 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import play
+from ..geometry import exchange_on, play
 from ..queries import CENTER, moves_by
 from ..registry import rule
+
+
+@rule(moves=moves_by(chess.PAWN, target=chess.PAWN, to_mask=CENTER))
+def split_center_pair(context, moves):
+    board = context.board
+    us = board.turn
+    own = board.pieces_mask(chess.PAWN, us)
+    if not (own & chess.BB_FILE_D and own & chess.BB_FILE_E):
+        return
+    for move in moves:
+        if chess.BB_SQUARES[move.from_square] & (chess.BB_FILE_D | chess.BB_FILE_E):
+            continue
+        end = move.to_square
+        pair = CENTER & board.pieces_mask(chess.PAWN, not us) & chess.BB_RANKS[chess.square_rank(end)]
+        if pair.bit_count() != 2 or board.attackers_mask(not us, end) & board.pawns:
+            continue
+        yield Explanation(move, "flank_pawn_splits_unbacked_center_pair",
+                          ("A flank pawn breaks up the opposing center pair while both friendly center pawns remain.",
+                           "No opposing pawn can restore the pair by recapturing."),
+                          lines=((move,),))
+
+
+@rule(moves=moves_by(chess.KNIGHT, target=chess.PAWN, to_mask=CENTER))
+def knight_takes_instead_of_exposing_queen(context, moves):
+    board = context.board
+    us = board.turn
+    home = chess.BB_RANK_8 if us else chess.BB_RANK_1
+    undeveloped = board.pieces_mask(chess.KNIGHT, not us) & home
+    if not undeveloped:
+        return
+    for take in moves:
+        end = take.to_square
+        child = context.child(take)
+        if exchange_on(child, end)[0]:
+            continue
+        # A queen capture can also defend a neighboring pawn. Check the
+        # knight alternative does not concede that pawn immediately.
+        center = child.pieces_mask(chess.PAWN, us) & CENTER
+        if any(exchange_on(child, p)[0] for p in chess.scan_forward(center)):
+            continue
+        for queen_take in board.generate_legal_captures(from_mask=board.queens, to_mask=chess.BB_SQUARES[end]):
+            alternative = context.child(queen_take)
+            for develop in alternative.generate_legal_moves(from_mask=undeveloped,
+                                                             to_mask=chess.BB_KNIGHT_ATTACKS[end]):
+                post = develop.to_square
+                if alternative.is_capture(develop) or not child.is_legal(develop):
+                    continue
+                chase = play(alternative, develop)
+                if exchange_on(chase, post)[0] or chase.is_pinned(not us, post):
+                    continue
+                trade = chess.Move(end, post)
+                if play(child, develop).is_legal(trade):
+                    yield Explanation(take, "knight_takes_instead_of_exposing_queen_to_development",
+                                      ("A developing knight could attack the queen after the queen capture.",
+                                       "The knight capture can answer the same development by taking the knight."),
+                                      bindings=(("developing_knight", develop.from_square),),
+                                      lines=((take, develop, trade), (queen_take, develop)))
 
 
 @rule(moves=moves_by(chess.PAWN, target=chess.PAWN, to_mask=CENTER))

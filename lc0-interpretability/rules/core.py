@@ -30,6 +30,7 @@ class Explanation:
     bindings: tuple[tuple[str, chess.Square], ...] = ()
 
     activation: float = 1.0
+    policy_only: bool = False
 
     def __post_init__(self):
         if not math.isfinite(self.activation):

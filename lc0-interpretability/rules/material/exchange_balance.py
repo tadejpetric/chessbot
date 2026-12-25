@@ -2,6 +2,7 @@
 
 import chess
 
+from ..activity import move_activity
 from ..core import Explanation
 from ..geometry import exchange_on, material_gain, play
 from ..registry import rule
@@ -113,6 +114,8 @@ def exchange_balance(context):
         # a more valuable piece elsewhere, even when evading check.
         others = pieces & child.occupied_co[board.turn] & ~chess.BB_SQUARES[end]
         exposed = dict(losing_exchanges(child, others))
+        safe_elsewhere = all(cost <= gain for cost, _ in exposed.values())
+        yield from move_activity(board, move, child, safe_landing=balance >= 0, safe_elsewhere=safe_elsewhere)
         if balance < 0:
             if balance == -1:
                 yield Explanation(move, "local_exchange_costs_pawn",
@@ -120,7 +123,7 @@ def exchange_balance(context):
             else:
                 yield Explanation(move, "local_exchange_costs_more_than_pawn",
                                   ("The opposing captures at the destination can cost more than a pawn.",), lines=lines)
-        elif gain and all(cost <= gain for cost, _ in exposed.values()):
+        elif gain and safe_elsewhere:
             if balance == 0:
                 yield Explanation(move, "local_exchange_breaks_even",
                                   ("The captures on the destination can end in an even exchange.",), lines=lines)
