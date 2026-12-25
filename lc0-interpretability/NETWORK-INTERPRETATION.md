@@ -451,3 +451,24 @@ python policy_probe.py master-00026:31 Ne4 Bb4 f5f4 f5 f4P f4N f3e3 --patch 2 f4
 The margin is +0.582. Removing the pawn on f5 gives +0.587, but moving it back to f4 gives −0.562. Patching the f4 state transfers −0.626 into the original and +0.161 into the edit. The f5 patches leave the direction unchanged. Adding a white knight on f4 also favors ...Bb4 (−1.333). Moving the rook from f3 to e3 removes the fork and gives −1.92.
 
 At 32 Qb5 permits ...Qxb5 Nxb5, moving the knight away from the attacks of Ne4 and Qc6. Qb5 and Bf4 are very close (+0.04). Returning Nc3 to b1 changes the margin to −5.01, and advancing a7 to a6 allows ...axb5 (−5.48). After the played Bf4, ...Bf6 attacks d4 and uncovers Re8 against e4. After Nxe4 the pawn and rook recaptures get 60% and 33%. Removing d4 changes ...Bf6 minus ...Nxc3 from +1.77 to −1.30. At 34 Rc1 threatens to open the file against the queen, and after ...Nxc3 the rook can take and attack Qc6. T1 favors ...Qd7 over allowing this option.
+
+### Who covers each end of the open file?
+
+The knight at b5 in `master-00026:35` has two potential entries. T1 plays ...Re7 (36%). Against Nc7, which could fork the a8 and e8 rooks, this allows ...Rxc7 Bxc7 Qxc7. Moving the other rook with ...Rac8 lets White take the a-pawn with a fork. T1's continuation is Nxa7 Qa4 Nxc8 Rxc8. Removing a7 reverses the ...Re7 versus ...Rec8 margin from +1.71 to −1.60. After block 1, swapping the a7 state in each direction gives −1.36 and +1.57. The [rook defense](rules/material/knight_against_rooks.py) drops out in this edit, but the model misses T1's new favorite ...Ra4.
+
+The following probes use the current board with the played history held fixed for T1. The optional Python readout uses stackless boards.
+
+```sh
+python policy_probe.py master-00026:37 Qd7 Qxc1+ f4g3 f3e3 f4e3 f4d2 b5a3 --patch 8 c1 --model results/queue-readout.json
+python policy_probe.py master-00026:38 Nc7 Rxc8+ f4e3 f4d2 a8b8 --patch 8 c7 --model results/queue-readout.json
+python policy_probe.py master-00026:40 Bxc1 Rxc1 e4 f5 d7c6 d7d8 --patch 6 f5 --model results/queue-readout.json
+```
+
+* At 37 the margin for ...Qd7 over ...Qxc1+ is +2.06. Moving Bf4 to g3 or interposing Rf3 on e3 breaks the defense of c1. The margins become −5.48 and −4.92. Patching the edited c1 state after block 8 gives −3.43 and −3.11. Moving the bishop to e3 or d2 maintains the defense and both policies still choose ...Qd7. The queen keeps attacking Nb5 and covers c7. An earlier hypothesis required an undefended f5 pawn, contradicted by the Be3 edit. With Na3 in place of Nb5, T1 shifts to ...Qa4 and Python to ...Qe8.
+* At 38 these same bishop moves to e3 or d2 **remove** the defense of c7. Both policies switch from Nc7 to Nc3. After the e3 edit, swapping the c7 state after block 8 reverses the margin for Nc7 over Rxc8+ in both directions (+2.91 to −3.13 and −3.53 to +1.22). Nc7 Rxc7 Rxc7 Qxc7 Bxc7 illustrates the extra recapture. T1 prefers to move the attacked rook away with ...Rab8.
+* At 40 T1 instead prefers the bishop to leave f4. The [recapture comparison](rules/material/open_file_exchanges.py) follows Bxc1 Qxf5 Rxf5 and Rxc1 Qxf5. Removing Ne4 opens the d3–f5 diagonal. Swapping the f5 state alone after block 6 transfers the preference for Rxc1 to the original (+0.35 to −1.57) and for Bxc1 to the edit (−1.58 to +0.24). Both policies also switch to Rxc1 if the f5 pawn is removed or Qd7 moves to c6 or d8.
+* After the second rook takes over with ...Rc8, the knight's countercapture allows Bf4 again. T1 gives Nxa7 64% after Bf4 Qxf5. The queen has abandoned a7, and Nxa7 attacks the c8 rook.
+
+At 36 and 44 Nc3 Nxc3 bxc3 supports d4. Taking that pawn down the open file loses material. At 36 the exchange can run another four plies through ...Qxc3 Qxc3 Rxc3 Rxc3. At 44 the shorter ...Rxc3 Qxc3 suffices. Moving Qd3 to d1 switches both policies to Na3. With the queen on e2 T1 still plays Nc3, a case the direct recapture rule misses.
+
+At 45 ...Qa4 adds a second attack on d4 and hits Na3. At 46 Qb3 and Qd1 are close. T1 follows the latter with ...Qb4 Qb3, also offering the [queen trade](rules/material/queen_pressures_center.py). After Qb3 Qxb3 axb3, ...Bxd4 can be answered by Bxd4. T1 prefers ...h5, preventing g4 from supporting f5. Before the trade at 43, ...h6 (30.22%) and ...h5 (27.35%) are close. At both 43 and 49 T1 answers ...h5 g4 with ...hxg4.
