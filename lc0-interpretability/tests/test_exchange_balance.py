@@ -97,3 +97,23 @@ class ExchangeTests(QueueCase):
         self.assertFeature(board.mirror(), "d4d5", key)
         # Without either pawn or the queen on the d8-f6 diagonal, bxc3 wins a pawn.
         self.assertFeature(board, "d5d4", key, {chess.E7: None, chess.G7: None, chess.D8: None})
+
+    def test_pawn_chase_can_abandon_another_pawn(self):
+        feature = "withdraw_defender_losing_pawn"
+        for ply in (14, 20):
+            board = replay(f"master-00027:{ply}")
+            fact = self.evidence(board, "e5")[feature]
+            self.assertEqual(line_san(board, fact.lines[0]), "e5 Nxd5")
+            self.assertFeature(board.mirror(), "e5e4", feature)
+        board = replay("master-00027:14")
+        self.assertFeature(board, "e4e5", feature, {chess.D2: None, chess.C1: "B"})
+        # The queen protects the same pawn from b3 until Nc4 blocks the diagonal.
+        self.assertNotIn(feature, self.evidence(replay("master-00027:16"), "e5"))
+        self.assertFeature(replay("master-00027:20"), "e4e5", feature, {chess.C4: None, chess.E3: "N"})
+
+    def test_knight_escape_threatens_the_queen(self):
+        feature = "escape_losing_exchange_with_tempo_on_queen"
+        board = replay("master-00027:18")
+        self.assertFeature(board, "a3c4", feature, {chess.B6: None, chess.C7: "q"})
+        self.assertFeature(board, "a3c4", feature, {chess.B4: None, chess.B5: "p"})
+        self.assertFeature(replay("master-00027:29"), "f6d5", feature, {chess.E5: None, chess.E4: "P"})

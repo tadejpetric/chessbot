@@ -56,3 +56,22 @@ class ThorhallssonTests(QueueCase):
             self.assertEqual({line_san(board, line) for line in witness.lines},
                              {"b4 Nc3 bxc3", "b4 Na3 bxa3"})
             self.assertFeature(board, "b5b4", feature, {chess.C5: None, chess.C6: "p"})
+
+    def test_development_can_invite_a_pawn_chase_with_tempo(self):
+        feature = "develop_knight_with_bishop_backed_queen_attack_after_chase"
+        for ply in (14, 16):
+            board = replay(f"master-00027:{ply}")
+            analysis = self.assertFeature(board, "b1a3", feature, {chess.B6: None, chess.D8: "q"})
+            witness, = [e for e in analysis.matches if e.rule == feature]
+            self.assertEqual(line_san(board, witness.lines[0]), "Na3 b4 Nc4")
+            self.assertFeature(board, "b1a3", feature, {chess.F1: None})
+            self.assertFeature(board, "b1a3", feature, {chess.B5: None})
+            self.assertFeature(board.mirror(), "b8a6", feature)
+
+    def test_queen_escape_balances_both_pawns(self):
+        feature = "queen_evades_knight_holding_wing_pawn_and_pressuring_center"
+        board = replay("master-00027:19")
+        self.assertFeature(board, "b6b7", feature, {chess.B8: None, chess.C6: "n"})
+        self.assertFeature(board, "b6b7", feature, {chess.D5: None, chess.D4: "P"})
+        self.assertFeature(board, "b6b7", feature, {chess.C5: None})
+        self.assertFeature(board, "b6b7", feature, {chess.C4: None})

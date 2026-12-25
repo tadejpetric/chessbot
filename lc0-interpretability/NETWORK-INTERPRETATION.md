@@ -537,3 +537,24 @@ python policy_probe.py master-00027:8 e3 e4 f6g8 f2f3 --patch 2 f6 --model resul
 At 8 the point of opening the bishop diagonal is visible after e3 axb5 Bxb5 (90%). Removing Bf1 changes e3 versus bxa6 from +2.72 to −3.08. Patching f1 after block 2 gives −4.88 and +1.01. An exception is the ...Bb7 edit. T1 prefers bxa6 while the rules retain e3. After the longer e4, T1 gives ...Nxe4 91%. Returning Nf6 to g8 flips e3 versus e4 (+5.13 to −4.66), with f6 swaps giving −3.50 and +1.11. With f3 already played T1 and Python both prefer e4. In the actual game f3 allows ...axb5 without the bishop recapture, then e4 Nxe4 fxe4 keeps d5 defended.
 
 At 11, 13 and 15 ...b4 controls both third-rank exits of Nb1. At 11 T1 answers Nc3 with ...bxc3 (93%) and Na3 with ...bxa3 (94%). At 13 it also blocks the attack on Qa5. Removing Nb1 switches T1 to ...e6 at 11 and ...Qb6 at 13. A related correction comes from `master-00007:23`. With f6 occupied the network develops ...Nh6. Removing e7 makes ...Nge7 available. This flips ...Nh6 versus ...Bg4 from +1.36 to −0.66. Exchanging the state of e7 after block 1 gives −0.59 and +1.37. The [rim development rule](rules/opening/fianchetto.py) now checks whether the e-file route is available.
+
+### Carlsen–Thorhallsson, 14–21. Withdrawing a guard
+
+The d5 pawn provides a control that changes twice in a few plies. At 14 Bd2 blocks Qd1 and e5 lets the attacked knight win d5 (...Nxd5 91%). At 16 Qb3 can recapture (...Nxd5 Qxd5 92%). At 20 Nc4 blocks that diagonal and ...Nxd5 is back to 68%. The [exchange rule](rules/material/exchange_balance.py) checks for profitable legal captures of a pawn before and after the defending piece moves. It also distinguishes a pawn escaping a losing capture from another piece preventing the capture.
+
+```sh
+python policy_probe.py master-00027:14 Na3 e5 d2c1 d1b3 --edge 10 7 d5 e4
+python policy_probe.py master-00027:16 Na3 e5 f3f2 f3 --edge 5 0 f3 e4
+python policy_probe.py master-00027:20 a3 e5 c4e3 --edge 10 7 d5 e4
+```
+
+At 14 the d2c1 edit changes Na3 minus e5 from +4.28 to −1.10. Swapping the d5 contribution to e4 in block 10 head 7 gives +0.97 and +0.82. The same edge at 20 drops the margin from +2.75 to +0.72 when Nc4 moves to e3, even though the full edit increases it to +4.58 and T1 switches to Bxa6. The edge accounts for part of the decision. At 16 returning the f-pawn to f2 reverses Na3 versus e5 (+0.49 to −2.38). Transferring f3 to e4 at block 5 head 0 gives −0.46. Both policies switch to e5. The knight chase receives less emphasis when the pawn already has pawn protection and holds the next link in the center.
+
+Both at 14 and 16 T1 rates Na3 and Nc3 within two percentage points. After ...b4, Na3 has Nc4 supported by the bishop and hitting the queen. Nc3 has Na4 hitting the queen without that bishop support. With Qb6 moved to d8 at 16 both policies choose Bxb5. [Knight routes and pawn challenges](rules/opening/flank_gambit.py)
+
+```sh
+python policy_probe.py master-00027:17 b4 e6 b3d1 c5c6 --patch 2 b3 --model results/queue-readout.json
+python policy_probe.py master-00027:19 Qb7 Bxc4 c5c6 b8c6 d5d4 --patch 2 c5 --model results/queue-readout.json
+```
+
+At 17 moving Qb3 back to d1 removes the loss on b5. T1 flips ...b4 versus ...e6 (+0.94 to −3.67). Swapping the b3 state after block 2 gives −2.88 and +0.33. Nc4 then escapes with tempo. At 19 ...Qb7 both supports b4 and attacks d5. Moving c5 back to c6 blocks that diagonal and removes a defender from b4. T1 switches to ...Bxc4 (+0.37 to −0.65), with c5 swaps after block 2 giving −1.39 and +0.26. At 20 T1 prefers a3 and after ...bxa3 gives Rxa3 55%.

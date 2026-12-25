@@ -33,7 +33,7 @@ def is_return_capture(board, move):
     return last.to_square == move.to_square and board.copy(stack=1).root().is_capture(last)
 
 
-def material_threats(board, move, child):
+def material_threats(board, move, child, escaping):
     """The moved piece attacks a non-pawn that can be won if ignored."""
     if child.is_check():
         return
@@ -52,6 +52,10 @@ def material_threats(board, move, child):
             yield Explanation(move, "attack_queen_with_material_threat",
                               ("The moved piece attacks the queen and the exchange there favors us.",),
                               bindings=bindings, lines=((move,),))
+            if escaping:
+                yield Explanation(move, "escape_losing_exchange_with_tempo_on_queen",
+                                  ("Moving out of a losing exchange also threatens to win the queen.",),
+                                  bindings=bindings, lines=((move,),))
         elif board.piece_type_at(target) == chess.ROOK:
             yield Explanation(move, "attack_rook_with_material_threat",
                               ("The moved piece attacks a rook that can lose material if ignored.",),
@@ -66,11 +70,36 @@ def material_threats(board, move, child):
                               bindings=bindings, lines=((move,),))
 
 
+def pawn_defense(board, move, child, threats):
+    """Track changes of guard, including a vacated line and a blocked recapture."""
+    us = board.turn
+    guarded = board.attacks_mask(move.from_square) & board.pieces_mask(chess.PAWN, us)
+    dropped = guarded & ~child.attacks_mask(move.to_square)
+    for square, (_, line) in losing_exchanges(child, dropped):
+        if square in threats:
+            continue
+        yield Explanation(move, "withdraw_defender_losing_pawn",
+                          ("A pawn defended by the moving piece can now be won by a local exchange.",),
+                          bindings=(("pawn", square),), lines=((move, *line),))
+    for square, (_, line) in threats.items():
+        if square == move.from_square:
+            yield Explanation(move, "move_pawn_out_of_losing_exchange",
+                              ("The pawn leaves a square where the opponent could win it.",),
+                              bindings=(("attacker", line[0].from_square),), lines=((move,),))
+        elif not child.is_check() and not exchange_on(child, square)[0]:
+            yield Explanation(move, "prevent_loss_of_attacked_pawn",
+                              ("An opposing capture can no longer win the pawn.",),
+                              bindings=(("pawn", square), ("attacker", line[0].from_square)), lines=((move,),))
+
+
 @rule()
 def exchange_balance(context):
     board = context.board
     pieces = board.occupied_co[board.turn] & ~(board.kings | board.pawns)
-    threats = {} if board.is_check() else dict(losing_exchanges(play(board, chess.Move.null()), pieces))
+    rival = None if board.is_check() else play(board, chess.Move.null())
+    threats = dict(losing_exchanges(rival, pieces)) if rival else {}
+    pawns = board.pieces_mask(chess.PAWN, board.turn)
+    pawn_threats = dict(losing_exchanges(rival, pawns)) if rival else {}
     for move in context.legal_moves:
         start, end = move.from_square, move.to_square
         child = context.child(move)
@@ -108,7 +137,9 @@ def exchange_balance(context):
                                   ("The move safely takes the piece that just moved.",), lines=lines)
 
         if balance >= 0:
-            yield from material_threats(board, move, child)
+            yield from material_threats(board, move, child, start in threats)
+            if rival and not gain:
+                yield from pawn_defense(board, move, child, pawn_threats)
         for piece, (cost, reply) in exposed.items():
             if child.piece_type_at(piece) == chess.QUEEN and cost - gain >= 4:
                 yield Explanation(move, "queen_loss_exceeds_compensation_by_four_or_more",

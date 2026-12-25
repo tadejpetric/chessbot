@@ -72,6 +72,12 @@ def attacked_center_pawn_advances_against_knight(context, moves):
         counterattack = chess.BB_PAWN_ATTACKS[color][landing] & attackers
         if not counterattack:
             continue
+        # A pawn in the middle of a chain already has pawn protection.
+        # Advancing it also gives up the guard of the next link.
+        pawns = board.pieces_mask(chess.PAWN, color)
+        if (board.attackers_mask(color, source) & pawns
+                and chess.BB_PAWN_ATTACKS[color][source] & pawns & CENTER):
+            continue
         if context.captures_on_landing(move):
             continue
         yield Explanation(

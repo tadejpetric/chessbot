@@ -327,9 +327,16 @@ def prioritize_moves(model, training_examples):
             changed = True
         if not changed:
             break
-        if iteration % 32 == 31 and all(max(map(score, good)) > max(map(score, others)) + 1e-6
-                                        for good, others, _, _ in comparisons if others):
-            break
+        if iteration % 32 == 31:
+            if all(max(map(score, good)) > max(map(score, others)) + 1e-6
+                   for good, others, _, _ in comparisons if others):
+                break
+            # Try the joint projection while the fitted preferences for
+            # near ties are still intact. Repeated local corrections can
+            # otherwise erase a useful shared coefficient. If this choice
+            # of winners fails, let the ranking loop resolve the conflicts.
+            if iteration == 31 and refine_policy(model, fitted, counts, comparisons, margin):
+                return
 
     if model.policy != fitted:
         refine_policy(model, fitted, counts, comparisons, margin=0.15)
@@ -359,7 +366,7 @@ def refine_policy(model, fitted, counts, comparisons, margin):
             if terms:
                 constraints[terms] = sum(value * step for _, value, step in terms)
     if not constraints:
-        return
+        return False
     weights = fitted.copy()
     multipliers = dict.fromkeys(constraints, 0.)
     active = list(constraints)
@@ -402,8 +409,9 @@ def refine_policy(model, fitted, counts, comparisons, margin):
         scores = list(map(score, good))
         best = max(scores)
         if scores.count(best) > 1 or (others and best <= max(map(score, others)) + 1e-6):
-            return
+            return False
     model.policy = weights
+    return True
 
 
 def save_model(path, data):
