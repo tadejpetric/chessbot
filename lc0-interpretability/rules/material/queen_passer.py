@@ -30,6 +30,20 @@ def advance_passer_under_queen_cover(context):
         if child.attackers_mask(us, end) & board.queens:
             yield Explanation(move, "advance_passer_with_queen_cover",
                               ("A passed pawn enters enemy territory with queen support.",), lines=((move,),))
+        if chess.square_rank(end) == (5 if us else 2):
+            for queen in chess.scan_forward(board.attackers_mask(us, move.from_square) & board.queens):
+                opened = child.attacks_mask(queen) & ~board.attacks_mask(queen)
+                lines = []
+                for step in child.generate_legal_moves(from_mask=child.kings):
+                    ready = play(child, step)
+                    for check in ready.generate_legal_moves(from_mask=chess.BB_SQUARES[queen], to_mask=opened):
+                        if ready.gives_check(check) and not exchange_on(play(ready, check), check.to_square)[0]:
+                            lines.append((move, step, check))
+                if lines:
+                    yield Explanation(move, "passer_clears_queen_checks_on_sixth_rank_advance",
+                                      ("Advancing the passed pawn to the sixth rank frees a queen line."
+                                       " The queen can use it to check after a king move.",),
+                                      bindings=(("queen", queen),), lines=tuple(lines))
         if not child.is_check():
             again = play(child, chess.Move.null())
             push = chess.Move(end, end + (8 if us else -8))

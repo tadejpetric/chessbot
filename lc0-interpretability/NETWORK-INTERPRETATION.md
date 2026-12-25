@@ -662,3 +662,36 @@ python policy_probe.py master-00027:76 Nc2 Qd3 c3b3 --patch 6 c2
 python policy_probe.py master-00027:83 Bc5 Qd1 c2d4 --patch 2 c2
 python policy_probe.py master-00027:88 Qxc3 Ke4 c2 --patch 1 c2
 ```
+
+### Carlsen–Thorhallsson, 89–102. Checks and the repeated position
+
+T1 gives ...Qf1+ a 1.62 percentage point lead over Python's ...Qd1+ at 89. At 90 Kg4 avoids the ...Bf2+ available after Kg3. Returning Bc5 to e7 reverses both models' choices. At 92 Kg3 is the only king escape that stops all [safe queen checks](rules/defense/queen_checks.py). The same holds for ...Kh6 at 95. Each alternative allows at least three. Here a safe check means the queen itself gives check and a local exchange on its destination would lose no material.
+
+At 94 Qb7+ leaves Nc2 undefended. After ...Kh8, ...Kg8 or ...Kf8, Qc8+ also attacks the loose bishop on c5. After ...Kh6 the queen can return to e4, defending c2, e5 and g2 and attacking g6. Removing the queen on d1 that attacks Nc2 reverses Qe4 versus Qc8 at 96 from +2.795 to −0.577. Python loses the [blockade defense](rules/material/queen_blockade.py) signal but still narrowly favors Qe4 in that pair and chooses Qd5 overall on the edit.
+
+The following T1 logit differences keep the played history fixed. The last two columns exchange only the edited source square's state after block 1.
+
+| Ply | Pair | Edit | Original | Edited | Into original | Into edit |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| 90 | Kg4, Kg3 | c5e7 | +0.347 | −0.907 | −0.858 | +0.136 |
+| 94 | Qb7+, e6 | remove c5 | +1.961 | −1.315 | −1.265 | +1.981 |
+| 97 | Qd2, Kg7 | remove c3 | +0.250 | −1.447 | −1.457 | +0.272 |
+| 101 | Qd2, Kg7 | remove c5 | +1.404 | −2.504 | −2.386 | +1.546 |
+
+```sh
+python policy_probe.py master-00027:94 Qb7+ e6 c5 --patch 1 c5
+python policy_probe.py master-00027:97 Qd2 Kg7 c3 --patch 1 c3
+python policy_probe.py master-00027:101 Qd2 Kg7 c5 --patch 1 c5
+```
+
+At 93, 97 and 101 the same pieces occupy the same squares and Black has the same legal moves. ...Qd2 attacks both Nc2 and g2 while the queen and c3 pawn protect each other. The last move added a defender to g2 at 93 (Kg3) or to c2 at 97 and 101 (Qe4). At the latter two visits ...Kg7 would voluntarily invite the same check again.
+
+| Ply | T1 lead of ...Qd2 over ...Kg7 with played history | Only last move | FEN alone | Played history with repetition planes zeroed |
+| --- | ---: | ---: | ---: | ---: |
+| 93 | +0.200 | +0.173 | −0.134 | +0.20 |
+| 97 | +0.250 | +0.120 | −0.146 | +0.62 |
+| 101 | +1.404 | +0.136 | −0.155 | +0.65 |
+
+For the middle columns use `encode(board.copy(stack=1), repeat_fen=True)` and `stack=False`, preserving the clock. For the last column set `x[:, 12:104:13] = 0` on the full input. Removing repetition flags alone has opposite effects at 97 and 101. The [cycle rule](rules/repetition.py) distinguishes a voluntary king return from giving or answering check. A separate rule tracks the newly defended target. With six additional history-cleared inputs in the policy fit, Python reproduces the choice across all three history lengths at all three visits. These features approximate the observed choice. The swaps do not establish how T1 represents a defender or a repetition internally.
+
+One earlier correction came from replaying the game after fitting. At 71 ...c3 clears the e6–a2 diagonal. T1 chooses ...Qa2+ after either Ke2 or Kf2. The [passer rule](rules/material/queen_passer.py) checks for those newly available queen checks.

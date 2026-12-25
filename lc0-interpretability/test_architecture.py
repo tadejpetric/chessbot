@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import chess
 
-from corpus import collect, examples, open_store, prepare
+from corpus import collect, examples, open_store, prepare, repetition_controls
 from network import encode
 from position import case_board
 from predictor import Features, Prediction, Readout, load_readout
@@ -513,6 +513,42 @@ class CompatibilityTests(unittest.TestCase):
 
 
 class CorpusTests(unittest.TestCase):
+    def test_repetition_controls_clear_history_and_skip_existing_inputs(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            weights = root / "identity"
+            weights.write_bytes(b"synthetic teacher")
+            pgn = root / "cycle.pgn"
+            pgn.write_text('[DatasetId "a"]\n\n1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 *\n')
+            with closing(open_store(root / "test.db", weights)) as db, patch("network.Network") as net:
+                forward = net.return_value.forward
+                forward.return_value.legal_logits.side_effect = lambda board: {m: 0. for m in board.legal_moves}
+                forward.return_value.wdl.tolist.return_value = [.2, .5, .3]
+                forward.return_value.moves_left = 10.
+                with redirect_stdout(io.StringIO()):
+                    collect(db, pgn, weights, stride=1, fixtures=False, limit=None,
+                            locators={"a": {4}}, for_fit=True)
+                prepare(db, "v1")
+                queue = list(examples(db, "train", "v1"))
+                self.assertIn("resumes_recent_cycle", queue[0][1].position)
+                self.assertEqual(forward.call_args.args[0][0, 12], 1)
+                controls, info = repetition_controls(db, queue * 2, weights)
+                self.assertEqual(info["positions"], 1)
+                self.assertNotIn("resumes_recent_cycle", controls[0][1].position)
+                self.assertEqual(forward.call_count, 2)
+                self.assertEqual(forward.call_args.args[0][0, 12], 0)
+                self.assertEqual(forward.call_args.args[0][0, 109], 4)
+
+                # The same position and clock already occur without
+                # history as another game's starting board.
+                fen = chess.STARTING_FEN.replace("0 1", "4 3")
+                pgn.write_text(f'[DatasetId "b"]\n[SetUp "1"]\n[FEN "{fen}"]\n\n3. Nf3 *\n')
+                with redirect_stdout(io.StringIO()):
+                    collect(db, pgn, weights, stride=1, fixtures=False, limit=None)
+                db.execute("UPDATE games SET split='validation' WHERE name='b'")
+                self.assertEqual(repetition_controls(db, queue, weights)[0], [])
+                self.assertEqual(forward.call_count, 3)
+
     def test_resume_and_shared_input_split(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

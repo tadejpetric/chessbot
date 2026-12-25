@@ -762,11 +762,14 @@ For the queue readout, collect the same seven cases plus the reviewed correction
 
 The ranking pass favors the exact T1 choice and accepts alternatives within three percentage points when shared features make those preferences conflict. It first finds an ordering with a linear program, charging less for a near tie than a clear error. A second pass tries to minimize the squared change to the original coefficients while maintaining the selected winners. The queue fit uses a target lead of 0.015 and weights each coefficient's cost by the number of candidate moves using it raised to the power 1.5. This keeps individual corrections from easily overriding widely shared signals. If that refinement stalls, the first pass supplies the weights. Always check the replay after a fit. Identical feature sets or contradictory preferences can still leave an unresolved position. The resulting probabilities are uncalibrated.
 
+The bundled queue fit adds `--repetition-controls` to check how history affects move choice. For a training position with a recent cycle, it clears the move stack, keeps the board and clocks, and reevaluates both the rules and T1. It skips duplicate inputs and any input already sampled in any split. These extra labels affect only the policy. Their count and fingerprint are recorded separately under `training.repetition_controls`. The flag needs the original checkpoint at fit time. Pass `--weights` if it is outside the default location.
+
 ```sh
 python corpus.py --db /tmp/lc0-queue.sqlite collect --cases
 python corpus.py --db /tmp/lc0-queue.sqlite collect --for-fit --pgn ../datasets/lc0-positions/master-games.pgn \
   --locator-file queue-locators.txt
-python corpus.py --db /tmp/lc0-queue.sqlite fit results/queue-readout.json --epochs 80 --prioritize-moves
+python corpus.py --db /tmp/lc0-queue.sqlite fit results/queue-readout.json --epochs 80 \
+  --prioritize-moves --repetition-controls
 ```
 
 For another sample, `--stride 16` takes plies 0, 16, 32 and so on. The default stride of 1 collects every position preceding a played move. Omit the game limit to read the whole PGN. Re-running collection can extend the sample at a denser stride.

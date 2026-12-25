@@ -1,8 +1,12 @@
-"""Pawn moves that change development and the safety of a recapture."""
+"""Development, recapture tactics and the queen ending in Carlsen–Thorhallsson."""
+
+from pathlib import Path
 
 import chess
 
 from dataloader import replay
+from predictor import Features, load_readout
+from rules import analyze
 from rules.geometry import line_san
 from tests.queue_case import QueueCase
 
@@ -204,6 +208,14 @@ class ThorhallssonTests(QueueCase):
         witness, = [e for e in analysis.matches if e.rule == feature]
         self.assertEqual([line_san(board, line) for line in witness.lines], ["Kf8 Qxe7+ Kxe7", "Kf7"])
 
+    def test_passer_frees_the_diagonal_to_check_either_king_step(self):
+        board = replay("master-00027:71")
+        feature = "passer_clears_queen_checks_on_sixth_rank_advance"
+        analysis = self.assertFeature(board, "c4c3", feature, {chess.E6: None, chess.E8: "q"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual({line_san(board, line) for line in witness.lines}, {"c3 Kf2 Qa2+", "c3 Ke2 Qa2+"})
+        self.assertFeature(board.mirror(), "c5c6", feature)
+
     def test_king_can_retake_after_the_passer_checks(self):
         board = replay("master-00027:72")
         feature = "king_approaches_queen_exchange_on_checking_passer"
@@ -275,3 +287,68 @@ class ThorhallssonTests(QueueCase):
         feature = "queen_targets_loose_passer_while_guarding_blockader"
         self.assertFeature(board, "e4d3", feature, {chess.C2: None, chess.D4: "N"})
         self.assertFeature(board, "e4d3", feature, {chess.C3: None, chess.B3: "p"})
+
+    def test_only_king_escape_without_a_safe_followup_queen_check(self):
+        from rules.defense.queen_checks import safe_queen_checks
+        from rules.geometry import play
+
+        feature = "king_escape_stops_safe_queen_checks"
+        for ply, escape, control in (
+            (92, "g4g3", {chess.E4: None, chess.D3: "Q"}),
+            (95, "g7h6", {chess.G6: None, chess.G5: "p"}),
+        ):
+            board = replay(f"master-00027:{ply}")
+            self.assertFeature(board, escape, feature, control)
+            for move in board.generate_legal_moves(from_mask=board.kings):
+                replies = tuple(safe_queen_checks(play(board, move)))
+                if move.uci() == escape:
+                    self.assertFalse(replies)
+                else:
+                    self.assertGreaterEqual(len(replies), 3)
+
+    def test_leave_blockade_with_check_then_fork_or_return(self):
+        board = replay("master-00027:94")
+        feature = "queen_check_leaves_blockade_with_fork_or_return"
+        analysis = self.assertFeature(board, "e4b7", feature, {chess.C5: None})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual({line_san(board, line) for line in witness.lines},
+                         {"Qb7+ Kh8 Qc8+", "Qb7+ Kg8 Qc8+", "Qb7+ Kf8 Qc8+", "Qb7+ Kh6 Qe4"})
+        self.assertFeature(board.mirror(), "e5b2", feature)
+        board.push_san("Qb7+")
+        board.push_san("Kh6")
+        feature = "queen_restores_blockade_guard_with_pawn_pressure"
+        analysis = self.assertFeature(board, "b7e4", feature, {chess.D1: None, chess.H5: "q"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "Qe4 Qxc2 Qxc2")
+
+    def test_new_guard_and_voluntary_return_are_distinct_history_signals(self):
+        pressure = "queen_pressures_newly_reinforced_blockade_and_shelter"
+        resume = "voluntary_king_return_invites_repeated_check"
+        standing = "queen_and_passer_support_each_other_attacking_blockade_and_shelter"
+        for ply, defended in ((93, chess.G2), (97, chess.C2), (101, chess.C2)):
+            board = replay(f"master-00027:{ply}")
+            analysis = self.assertFeature(board, "d1d2", standing, {chess.C3: None})
+            signal, = [e for e in analysis.matches if e.rule == pressure]
+            self.assertEqual(dict(signal.bindings)["reinforced"], defended)
+            repeated = [e for e in analysis.matches if e.rule == resume]
+            self.assertEqual(bool(repeated), ply != 93)
+            if repeated:
+                self.assertEqual(line_san(board, repeated[0].lines[0]), "Kg7 Qb7+ Kh6 Qe4")
+            static = {e.rule for e in analyze(board.copy(stack=False)).matches}
+            self.assertIn(standing, static)
+            self.assertNotIn(pressure, static)
+            self.assertNotIn(resume, static)
+        # White is giving the check in this phase of the same cycle.
+        self.assertFalse(any(e.rule == resume for e in analyze(replay("master-00027:98")).matches))
+
+    def test_played_history_changes_the_choice_of_queen_or_king(self):
+        model = load_readout(Path(__file__).resolve().parents[1] / "results" / "queue-readout.json")
+        for ply in (93, 97, 101):
+            board = replay(f"master-00027:{ply}")
+            for history, expected in ((False, "Kg7"), (1, "Qd2"), (True, "Qd2")):
+                with self.subTest(ply=ply, history=history):
+                    position = board.copy(stack=history)
+                    result = analyze(position)
+                    moves = (move.uci() for move in result.moves)
+                    choice = model.predict(moves, Features.from_analysis(result)).best_move
+                    self.assertEqual(choice, board.parse_san(expected).uci())

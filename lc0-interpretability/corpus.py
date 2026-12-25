@@ -76,6 +76,13 @@ def game_split(game_hash, name):
     return {0: "test", 1: "validation"}.get(bucket, "train")
 
 
+def label_position(model, board, planes, legal):
+    out = model.forward(planes)
+    logits = out.legal_logits(board)
+    probs = probabilities([logits[chess.Move.from_uci(m)] for m in legal])
+    return Prediction(dict(zip(legal, probs, strict=True)), out.wdl.tolist(), out.moves_left)
+
+
 def collect(db, path, weights, stride, fixtures, limit, *, locators=None, for_fit=False):
     from network import Network, encode
 
@@ -121,10 +128,7 @@ def collect(db, path, weights, stride, fixtures, limit, *, locators=None, for_fi
                         if not db.execute("SELECT 1 FROM labels WHERE input=?", (key,)).fetchone():
                             if model is None:
                                 model = Network(weights)
-                            out = model.forward(planes)
-                            logits = out.legal_logits(board)
-                            probs = probabilities([logits[chess.Move.from_uci(m)] for m in legal])
-                            target = Prediction(dict(zip(legal, probs, strict=True)), out.wdl.tolist(), out.moves_left)
+                            target = label_position(model, board, planes, legal)
                             db.execute("INSERT INTO labels VALUES (?,?)", (key, json.dumps(asdict(target))))
                         db.execute("INSERT INTO samples VALUES (?,?,?)", (game_id, ply, key))
                         added += 1
@@ -245,6 +249,44 @@ def training_snapshot(db, version):
     return {"positions": count, "sha256": fingerprint.hexdigest()}
 
 
+def repetition_controls(db, queue, weights):
+    """Pair short cycles with the same position evaluated without played history.
+
+    Recompute both sides of each comparison. Removing history can change
+    the teacher's choice as well as which chess features are present.
+    """
+    from network import Network, encode
+
+    teacher = None
+    controls = []
+    seen = set()
+    fingerprint = hashlib.sha256()
+    for _, features, _, _, location in queue:
+        if "resumes_recent_cycle" not in features.position:
+            continue
+        game, _, ply = location
+        start, moves = db.execute("SELECT start,moves FROM games WHERE id=?", (game,)).fetchone()
+        board = chess.Board(start)
+        for move in moves.split()[:ply]:
+            board.push_uci(move)
+        board.clear_stack()
+        planes = encode(board, repeat_fen=True)
+        legal = sorted(m.uci() for m in board.legal_moves)
+        key = digest(planes.tobytes() + " ".join(legal).encode())
+        # Never import another split's input into the training population.
+        if key in seen or db.execute("SELECT 1 FROM samples WHERE input=?", (key,)).fetchone():
+            continue
+        seen.add(key)
+        if teacher is None:
+            teacher = Network(weights)
+        target = label_position(teacher, board, planes, legal)
+        analysis = analyze(board)
+        choice = analysis.proof.move.uci() if analysis.proof else None
+        controls.append((target, Features.from_analysis(analysis), analysis.status, choice, location))
+        fingerprint.update(key.encode())
+    return controls, {"positions": len(controls), "sha256": fingerprint.hexdigest()}
+
+
 def save_model(path, data):
     with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
         tmp = Path(file.name)
@@ -306,6 +348,9 @@ def main():
     fit.add_argument("--epochs", type=positive_int, default=20)
     fit.add_argument("--prioritize-moves", action="store_true",
                      help="correct clear policy ranking errors after fitting the readout")
+    fit.add_argument("--repetition-controls", action="store_true",
+                     help="also fit the move policy of repeated training boards with history cleared")
+    fit.add_argument("--weights", type=Path, help="checkpoint for --repetition-controls")
     score = sub.add_parser("evaluate")
     score.add_argument("model", type=Path)
     score.add_argument("--split", choices=("train","validation","test"), default="validation")
@@ -314,6 +359,11 @@ def main():
     if args.command != "collect" and not args.db.is_file():
         parser.error("collect positions into the database first")
     weights = None
+    if args.command == "fit" and args.repetition_controls:
+        if not args.prioritize_moves:
+            parser.error("--repetition-controls requires --prioritize-moves")
+        from network import WEIGHTS
+        weights = args.weights or WEIGHTS
     if args.command == "collect":
         from network import WEIGHTS
         weights = args.weights or WEIGHTS
@@ -348,11 +398,15 @@ def main():
                 training = queue if queue is not None else examples(db, "train", version)
                 for target, features, _, _, _ in training:
                     model.update(target, features, 0.3 / math.sqrt(1 + epoch), policy=queue is None)
+            snapshot = training_snapshot(db, version)
+            if args.repetition_controls:
+                controls, snapshot["repetition_controls"] = repetition_controls(db, queue, weights)
+                queue.extend(controls)
             if queue is not None:
                 fit_queue_policy(model, queue, args.epochs)
             save_model(args.model, dict(schema=1, teacher=json.loads(identity), rules=version,
                                         epochs=args.epochs, prioritize_moves=args.prioritize_moves,
-                                        training=training_snapshot(db, version),
+                                        training=snapshot,
                                         baseline=asdict(base), weights=asdict(model)))
         else:
             data = json.loads(args.model.read_text())

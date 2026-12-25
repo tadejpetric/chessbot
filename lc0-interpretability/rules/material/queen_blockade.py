@@ -3,6 +3,7 @@
 import chess
 
 from ..core import Explanation
+from ..defense.queen_checks import safe_queen_checks
 from ..geometry import exchange_on, play
 from ..queries import moves_by, passed_pawns
 from ..registry import rule
@@ -177,3 +178,112 @@ def queen_check_attacking_shelter(context):
                                " and every legal answer moves the king.",),
                               bindings=(("pawn", chess.lsb(targets)),),
                               lines=tuple((move, reply) for reply in replies))
+
+
+def last_move_added_guard(board, targets):
+    """Which occupied targets did the opponent's last move newly cover?"""
+    if not board.move_stack or not board.peek():
+        return chess.BB_EMPTY
+    last = board.peek()
+    before = board.copy(stack=1).root()
+    return targets & board.attacks_mask(last.to_square) & ~before.attacks_mask(last.from_square)
+
+
+@rule(when=queen_ending)
+def press_blockade_and_shelter(context):
+    board = context.board
+    us = board.turn
+    king = board.king(not us)
+    if king is None:
+        return
+    shelter = chess.BB_KING_ATTACKS[king] & board.pieces_mask(chess.PAWN, not us)
+    for pawn, stop in blockades(board, us):
+        guarded = chess.BB_PAWN_ATTACKS[us][pawn]
+        for move in context.query(moves_by(chess.QUEEN, capture=False, check=False)):
+            end = move.to_square
+            if not guarded & chess.BB_SQUARES[end]:
+                continue
+            child = context.child(move)
+            attacks = child.attacks_mask(end)
+            if (not attacks & chess.BB_SQUARES[stop] or not attacks & shelter
+                    or not attacks & chess.BB_SQUARES[pawn] or exchange_on(child, end)[0]):
+                continue
+            targets = (attacks & shelter) | chess.BB_SQUARES[stop]
+            roles = (("passer", pawn), ("blockader", stop), ("shelter", chess.lsb(attacks & shelter)))
+            yield Explanation(move, "queen_and_passer_support_each_other_attacking_blockade_and_shelter",
+                              ("The queen and passed pawn cover each other."
+                               " The queen attacks both the blockading minor and a pawn beside the king.",),
+                              bindings=roles, lines=((move,),))
+            if added := last_move_added_guard(board, targets):
+                yield Explanation(move, "queen_pressures_newly_reinforced_blockade_and_shelter",
+                                  ("The last move reinforced one of the two targets."
+                                   " The queen can keep both under pressure from the passer's cover.",),
+                                  bindings=(*roles, ("reinforced", chess.lsb(added))), lines=((move,),))
+
+
+def checking_fork(board, queen):
+    """A safe further check by this queen also attacks an undefended minor."""
+    for check in safe_queen_checks(board):
+        if check.from_square != queen:
+            continue
+        after = play(board, check)
+        targets = after.attacks_mask(check.to_square) & (after.knights | after.bishops)
+        for square in chess.scan_forward(targets & after.occupied_co[after.turn]):
+            if not after.is_attacked_by(after.turn, square):
+                return check
+
+
+@rule(when=queen_ending)
+def queen_checks_before_restoring_guard(context):
+    board = context.board
+    us = board.turn
+    for pawn, stop in blockades(board, not us):
+        if not board.attackers_mask(not us, stop) & board.queens:
+            continue
+        for move in context.query(moves_by(chess.QUEEN, capture=False, check=True)):
+            if not board.attacks_mask(move.from_square) & chess.BB_SQUARES[stop]:
+                continue
+            child = context.child(move)
+            if child.is_attacked_by(us, stop) or exchange_on(child, move.to_square)[0]:
+                continue
+            back = chess.Move(move.to_square, move.from_square)
+            forks, returns = [], []
+            for escape in child.generate_legal_moves(from_mask=child.kings):
+                ready = play(child, escape)
+                if check := checking_fork(ready, move.to_square):
+                    forks.append((move, escape, check))
+                elif ready.is_legal(back) and not exchange_on(play(ready, back), back.to_square)[0]:
+                    returns.append((move, escape, back))
+            if forks and returns:
+                yield Explanation(move, "queen_check_leaves_blockade_with_fork_or_return",
+                                  ("The queen can leave the blockader with check."
+                                   " One king escape allows a checking fork of a loose minor."
+                                   " Another allows the queen to return to the defense.",),
+                                  bindings=(("blockader", stop), ("pawn", pawn)), lines=tuple(forks + returns))
+
+
+@rule(when=queen_ending)
+def queen_restores_blockade_guard(context):
+    board = context.board
+    us = board.turn
+    for pawn, stop in sixth_rank_passers(board, not us):
+        if not chess.BB_SQUARES[stop] & (board.knights | board.bishops) & board.occupied_co[us]:
+            continue
+        if not board.attackers_mask(not us, stop) & board.queens or board.is_attacked_by(us, stop):
+            continue
+        for move in context.query(moves_by(chess.QUEEN, capture=False, check=False)):
+            child = context.child(move)
+            end = move.to_square
+            attacks = child.attacks_mask(end)
+            if not attacks & chess.BB_SQUARES[stop] or exchange_on(child, end)[0]:
+                continue
+            for take in child.generate_legal_captures(from_mask=child.queens, to_mask=chess.BB_SQUARES[stop]):
+                back = chess.Move(end, stop)
+                if not play(child, take).is_legal(back):
+                    continue
+                friends = attacks & child.pieces_mask(chess.PAWN, us)
+                if friends and attacks & child.pieces_mask(chess.PAWN, not us):
+                    yield Explanation(move, "queen_restores_blockade_guard_with_pawn_pressure",
+                                      ("The queen can recapture on the attacked blockade square,"
+                                       " covers a friendly pawn and attacks an opposing pawn.",),
+                                      bindings=(("blockader", stop), ("pawn", pawn)), lines=((move, take, back),))
