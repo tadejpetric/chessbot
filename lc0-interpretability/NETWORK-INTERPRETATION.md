@@ -472,3 +472,29 @@ python policy_probe.py master-00026:40 Bxc1 Rxc1 e4 f5 d7c6 d7d8 --patch 6 f5 --
 At 36 and 44 Nc3 Nxc3 bxc3 supports d4. Taking that pawn down the open file loses material. At 36 the exchange can run another four plies through ...Qxc3 Qxc3 Rxc3 Rxc3. At 44 the shorter ...Rxc3 Qxc3 suffices. Moving Qd3 to d1 switches both policies to Na3. With the queen on e2 T1 still plays Nc3, a case the direct recapture rule misses.
 
 At 45 ...Qa4 adds a second attack on d4 and hits Na3. At 46 Qb3 and Qd1 are close. T1 follows the latter with ...Qb4 Qb3, also offering the [queen trade](rules/material/queen_pressures_center.py). After Qb3 Qxb3 axb3, ...Bxd4 can be answered by Bxd4. T1 prefers ...h5, preventing g4 from supporting f5. Before the trade at 43, ...h6 (30.22%) and ...h5 (27.35%) are close. At both 43 and 49 T1 answers ...h5 g4 with ...hxg4.
+
+### King entry and a knight's last safe exit
+
+At `master-00026:50` T1 chooses g4 (51%). After an immediate Kf2 it gives ...Nxf5 82%. The king would cut off the rook's defense of f5. The [supporting pawn](rules/material/king_on_rook_file.py) frees the king to come forward. Putting the h7 pawn on h5 makes ...hxg4 available and flips g4 minus Rf2 from +0.80 to −4.52. Swapping the h5 state at block 2 gives −3.26 and +0.62. Both policies demote g4. T1 chooses Rf2 while the Python rules prefer Re1 in this edit.
+
+After g4 T1 wants ...h5 both at 51 and at 53. In both positions the first reply is h3, providing a recapture against ...hxg4. The geometry of gxh5 changes with the king move. At 51 T1 replies ...Re8, and if forced to play ...Nxf5 instead gives Rxf5 96%. At 53 it plays ...Nxf5 (78%) since Kf2 blocks the rook. The [edge pawn rule](rules/flank/edge_pawn_break.py) checks for a recapture in the second line. At 51, removing the f5 pawn flips ...h5 versus ...Re8 from +0.30 to −1.23. The two swaps at h5 after block 9 yield −1.37 and +0.66. Both policies move to ...Re8.
+
+At 54 T1 follows Ke2 b4 Nb1 Rc2+ Nd2 Rxb2 Kd3. After the played Ra1, ...b4 at 55 leaves Nb1 as the only locally safe knight move. Now ...Rc2+ Nd2 also allows ...Ne4+. At 58 the knight can block while its other exits are controlled by the b4 pawn. After the played Kf3, ...Ne4 covers the last safe exit. Against Nd2 it gives ...Nxd2+ 86%, and if Bxd2 then ...Rxd2 93%. After the played ...Rxb2 the knight has time for Nd2. [Knight exits and check](rules/material/cornered_knight.py)
+
+```sh
+python policy_probe.py master-00026:55 b4 h5 c8e8 --patch 2 c8 --model results/queue-readout.json
+python policy_probe.py master-00026:58 Nd2 Kf3 b4b5 --patch 1 b4 --model results/queue-readout.json
+python policy_probe.py master-00026:59 Ne4 Rxb2 b1d2 b4b5 b4 --patch 8 e4 --model results/queue-readout.json
+python policy_probe.py master-00026:60 Nd2 Rxa6 b2c2 --patch 2 b2 --model results/queue-readout.json
+python policy_probe.py master-00026:63 Nxd4+ Bxd4 f3g3 --patch 10 d4 --model results/queue-readout.json
+```
+
+| Ply and edit | Original margin | Edited margin | Edited state into original | Original state into edit | New top move in both policies |
+|---|---:|---:|---:|---:|---|
+| 55 Rc8 to e8 | +0.54 | −2.36 | −1.99 | +0.15 | ...h5 |
+| 58 b4 to b5 | +0.75 | −1.68 | −1.38 | +0.50 | Kf3 |
+| 59 Nb1 to d2 | +0.49 | −3.83 | −4.78 | +1.38 | ...Nb5 |
+| 60 Rb2 to c2 | +1.17 | −0.55 | −1.47 | +0.83 | Rxa6 |
+| 63 Kf3 to g3 | +2.25 | −0.44 | −0.67 | +2.26 | ...Bxd4 |
+
+An exception at 59 is moving b4 back to b5. T1 still plays ...Ne4 when the knight has extra exits, while Python chooses ...h5. At 61 ...Nb5 adds a [checking capture](rules/material/checking_pawn_capture.py) after Rxa6. The king edit at 63 removes the check. The d4 swap at the final block shows that the destination state can change the relative scores even with the two source queries held fixed.

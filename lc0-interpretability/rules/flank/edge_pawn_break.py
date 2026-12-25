@@ -34,3 +34,48 @@ def prevent_support(context, moves):
                               ("The edge pawn makes space beside the king and can take the pawn"
                                " that would support an advanced enemy pawn.",),
                               bindings=(("advanced", chess.lsb(support)),), lines=((move, push, take),))
+
+
+@rule(moves=moves_by(chess.PAWN, from_mask=EDGE_FILES, capture=False))
+def undermine_support(context, moves):
+    board = context.board
+    us = board.turn
+    if board.queens or not board.pieces_mask(chess.KNIGHT, us):
+        return
+    for move in moves:
+        end = move.to_square
+        child = context.child(move)
+        for base in chess.scan_forward(child.attacks_mask(end) & board.pieces_mask(chess.PAWN, not us)):
+            chain = board.attacks_mask(base) & board.pieces_mask(chess.PAWN, not us) & ~EDGE_FILES
+            for advanced in chess.scan_forward(chain):
+                knights = board.attackers_mask(us, advanced) & board.knights
+                if not knights:
+                    continue
+                # One defense reinforces the base. Another accepts the pawn
+                # and gives up the base's protection of the advanced pawn.
+                take = chess.Move(base, end)
+                if not child.is_legal(take):
+                    continue
+                taken = play(child, take)
+                lines = []
+                for raid in taken.generate_legal_captures(from_mask=knights, to_mask=chess.BB_SQUARES[advanced]):
+                    # If the rook's line is still open, it can take this knight.
+                    _, reply = exchange_on(play(taken, raid), advanced)
+                    lines.append((move, take, raid, *reply))
+                if not lines:
+                    continue
+                for cover in child.generate_legal_moves(from_mask=child.pawns & EDGE_FILES,
+                                                        to_mask=chess.BB_PAWN_ATTACKS[us][base]):
+                    if child.is_capture(cover):
+                        continue
+                    defended = play(child, cover)
+                    attack = chess.Move(end, base)
+                    if not defended.is_legal(attack):
+                        continue
+                    back = chess.Move(cover.to_square, base)
+                    if play(defended, attack).is_legal(back):
+                        yield Explanation(move, "edge_pawn_attacks_base_of_chain_under_knight_pressure",
+                                          ("The edge pawn challenges the base of a chain attacked by a knight."
+                                           " The defender can reinforce the base with its edge pawn. Capturing"
+                                           " instead gives the knight a chance to take the advanced pawn.",),
+                                          lines=((move, cover, attack, back), *lines))
