@@ -116,6 +116,10 @@ def knight_develops_around_f_pawn(context, moves):
     for move in moves:
         if (chess.BB_SQUARES[move.to_square] & chess.BB_FILE_H
                 and not context.captures_on_landing(move) and board.has_kingside_castling_rights(us)):
+            if any(other.from_square == move.from_square and chess.BB_SQUARES[other.to_square] & chess.BB_FILE_E
+                   and not context.captures_on_landing(other) for other in moves):
+                continue
             yield Explanation(move, "knight_develops_around_f_pawn",
-                              ("The knight clears the way for castling via the rim because the f-pawn occupies its usual post.",),
+                              ("The f-pawn occupies the knight's usual post and there is no uncontested"
+                               " development on the e-file. The rim move clears a square for castling.",),
                               lines=((move,),))

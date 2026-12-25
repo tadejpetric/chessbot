@@ -515,3 +515,25 @@ python policy_probe.py master-00026:80 Rxf7 gxf6 e4c5 --patch 1 e4 --model resul
 ```
 
 At 79 ...Rf1 keeps the bishop in view. After gxf6 Nxf6+ Kg3 Nh5+ Kg2, ...Rxf4 wins the bishop. Starting with ...Rf2 allows Kxf2 on the second check, which T1 chooses with 99%. Both policies switch from ...Rf1 to ...Ra3 after Ne4 moves to c5. On the played board at 80 the threat is reflected in the close contest between Rxf7 (19.6%) and gxf6 (18.9%). Moving Ne4 to c5 changes the pairwise margin from +0.04 to −1.14. At 81 ...hxg5 removes the pawn attacking the bishop and attacks the opposing bishop. Removing Ne4 reverses ...hxg5 versus ...h5+ (+0.49 to −0.66). The [exchange rule](rules/material/rook_and_knight_checks.py) drops out but the code favors ...Rg1+ on that edit.
+
+## Carlsen–Thorhallsson, Bergen 2001
+
+At `master-00027:3` the c4 pawn controls d5. T1 follows ...d5 cxd5 (90%), but after ...c6 e3 d5 cxd5 it has ...cxd5 (92%). In the non-exchange line it develops the c8 bishop outside the chain with ...Bf5. The [preparation rule](rules/opening/queens_gambit.py) looks for the recapture and the bishop route before the opposing knights reinforce the center.
+
+```sh
+python policy_probe.py master-00027:3 c6 d5 c4c2 c4c3 c4 --patch 2 c4 --model results/queue-readout.json
+python policy_probe.py master-00027:3 c6 e6 g1f3 b1c3 c8 --patch 9 c6 --model results/queue-readout.json
+```
+
+Returning the pawn to c2 changes ...c6 minus ...d5 from +3.41 to −2.22. Patching the c4 state into each run gives −1.28 and +0.37. The Python ranking switches too. A separate distinction is ...c6 versus ...e6. Moving either knight out, or removing the bishop on c8, changes T1's first choice to ...e6. Each c6 swap after block 9 transfers this preference in both directions. The preparation feature switches off but the current fallback is ...d5.
+
+At 5 ...d6 supports c5 and restrains e5. Moving c5 back to c7 reverses ...d6 versus ...e6 (+0.27 to −2.61) and both policies play ...e6. After the played ...b5, Na3 would attack b5, but ...b4 chases that knight. T1 follows cxb5 a6 e3. On 7 moving b5 to a4 reverses ...a6 versus ...e6 (+4.00 to −4.61). The challenge allows either bishop or rook to take back on a6. [Flank gambit](rules/opening/flank_gambit.py)
+
+```sh
+python policy_probe.py master-00027:8 e3 bxa6 f1 f1g2 c8b7 --patch 2 f1 --model results/queue-readout.json
+python policy_probe.py master-00027:8 e3 e4 f6g8 f2f3 --patch 2 f6 --model results/queue-readout.json
+```
+
+At 8 the point of opening the bishop diagonal is visible after e3 axb5 Bxb5 (90%). Removing Bf1 changes e3 versus bxa6 from +2.72 to −3.08. Patching f1 after block 2 gives −4.88 and +1.01. An exception is the ...Bb7 edit. T1 prefers bxa6 while the rules retain e3. After the longer e4, T1 gives ...Nxe4 91%. Returning Nf6 to g8 flips e3 versus e4 (+5.13 to −4.66), with f6 swaps giving −3.50 and +1.11. With f3 already played T1 and Python both prefer e4. In the actual game f3 allows ...axb5 without the bishop recapture, then e4 Nxe4 fxe4 keeps d5 defended.
+
+At 11, 13 and 15 ...b4 controls both third-rank exits of Nb1. At 11 T1 answers Nc3 with ...bxc3 (93%) and Na3 with ...bxa3 (94%). At 13 it also blocks the attack on Qa5. Removing Nb1 switches T1 to ...e6 at 11 and ...Qb6 at 13. A related correction comes from `master-00007:23`. With f6 occupied the network develops ...Nh6. Removing e7 makes ...Nge7 available. This flips ...Nh6 versus ...Bg4 from +1.36 to −0.66. Exchanging the state of e7 after block 1 gives −0.59 and +1.37. The [rim development rule](rules/opening/fianchetto.py) now checks whether the e-file route is available.

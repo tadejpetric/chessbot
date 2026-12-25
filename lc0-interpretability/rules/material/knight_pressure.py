@@ -3,6 +3,7 @@
 import chess
 
 from ..core import Explanation
+from ..geometry import exchange_on, play
 from ..queries import CENTER, EDGE_FILES, moves_by
 from ..registry import rule
 
@@ -22,6 +23,12 @@ def flank_knight_threatens_undefended_pawn(context, moves):
             continue
         for pawn in chess.scan_forward(threats):
             if not child.attackers_mask(not color, pawn):
+                # Attacking an unguarded pawn is very different if it can
+                # safely advance with tempo against this knight.
+                chase = chess.Move(pawn, pawn + (-8 if color else 8))
+                if (child.is_legal(chase) and chess.BB_PAWN_ATTACKS[not color][chase.to_square] & chess.BB_SQUARES[square]
+                        and not exchange_on(play(child, chase), chase.to_square)[0]):
+                    continue
                 yield Explanation(
                     move, "flank_knight_threatens_undefended_pawn",
                     ("The knight reaches the edge safely and attacks an undefended pawn.",),

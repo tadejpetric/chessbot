@@ -143,3 +143,49 @@ def develop_under_diagonal_cover(context, moves):
                                       ("Immediate development loses the knight. The bishop prepares to"
                                        " recapture on its destination after the opposing king castles.",),
                                       lines=((develop, castle, move, take, back), (move, take)))
+
+
+@rule(moves=moves_by(chess.PAWN, from_mask=chess.BB_FILE_C, capture=False))
+def prepare_d_pawn_advance(context, moves):
+    """Support d5 while retaining the option to bring the c8 bishop out."""
+    board = context.board
+    us = board.turn
+    step = 8 if us else -8
+    back = chess.BB_RANK_1 if us else chess.BB_RANK_8
+    bishops = board.pieces_mask(chess.BISHOP, us) & back & chess.BB_FILE_C
+    if not bishops:
+        return
+    for move in moves:
+        if move.from_square != chess.lsb(bishops) + step or move.to_square != move.from_square + step:
+            continue
+        target = move.to_square + step + 1
+        advance = chess.Move(move.from_square + 1, target)
+        opponent = target + step
+        enemy = board.pieces_mask(chess.PAWN, not us)
+        attacks = board.attackers_mask(not us, target)
+        if (not board.is_legal(advance) or not board.piece_type_at(advance.from_square) == chess.PAWN
+                or not chess.BB_SQUARES[opponent] & enemy
+                or not attacks & enemy & chess.BB_FILE_C
+                or not board.attackers_mask(us, target) & board.knights
+                or (attacks | board.attackers_mask(not us, opponent)) & board.knights):
+            continue
+        # The e-pawn can reinforce the opposing center. After our
+        # counteradvance the c-pawn can take back and the bishop is free.
+        child = context.child(move)
+        reinforce = chess.Move(opponent + 2 * step + 1, opponent + step + 1)
+        if not child.is_legal(reinforce) or child.piece_type_at(reinforce.from_square) != chess.PAWN:
+            continue
+        ready = play(child, reinforce)
+        if not ready.is_legal(advance):
+            continue
+        after = play(ready, advance)
+        if not after.attacks_mask(chess.lsb(bishops)) & chess.BB_SQUARES[target + 2]:
+            continue
+        for take in after.generate_legal_captures(from_mask=enemy & chess.BB_FILE_C, to_mask=chess.BB_SQUARES[target]):
+            back_move = chess.Move(move.to_square, target)
+            if play(after, take).is_legal(back_move):
+                yield Explanation(move, "c_pawn_prepares_contested_d_pawn_advance_before_knight_development",
+                                  ("The c-pawn prepares to recapture on the contested d-file before the"
+                                   " opposing knights can reinforce the center. The queen bishop keeps an"
+                                   " open diagonal once the d-pawn advances.",),
+                                  lines=((move, reinforce, advance, take, back_move),))
