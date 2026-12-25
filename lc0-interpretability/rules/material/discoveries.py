@@ -103,3 +103,86 @@ def knight_check_invites_queen_onto_discovery_file(context, moves):
                         bindings=(("knight", move.to_square), ("bishop", check.from_square), ("rook", rook)),
                         lines=tuple((move, reply, *line) for line in lines),
                     )
+
+
+def queen_and_screening_knight(board, color):
+    """Pairs of queens separated by just a knight of the given color."""
+    for queen in board.pieces(chess.QUEEN, color):
+        for target in board.pieces(chess.QUEEN, not color):
+            screen = chess.between(queen, target) & board.occupied
+            if screen.bit_count() == 1 and screen & board.pieces_mask(chess.KNIGHT, color):
+                yield queen, chess.lsb(screen), target
+
+
+@rule(moves=moves_by(chess.KING, capture=False))
+def evade_preserving_knight_discovery(context, moves):
+    board = context.board
+    us = board.turn
+    if not board.checkers_mask() & board.queens or not board.pieces_mask(chess.BISHOP, not us):
+        return
+    for queen, knight, target in queen_and_screening_knight(board, us):
+        if not board.checkers_mask() & chess.BB_SQUARES[target]:
+            continue
+        pins = {}
+        for escape in moves:
+            child = context.child(escape)
+            # A bishop moving onto the king-knight diagonal would prevent
+            # the knight from giving a discovered attack with check.
+            ray = chess.ray(escape.to_square, knight)
+            if not ray or not ray & chess.BB_DIAG_ATTACKS[knight][0]:
+                continue
+            for pin in child.generate_legal_moves(from_mask=child.bishops, to_mask=ray & ~child.occupied):
+                after = play(child, pin)
+                if after.is_pinned(us, knight) and after.pin_mask(us, knight) & chess.BB_SQUARES[pin.to_square]:
+                    pins.setdefault(pin, []).append(escape)
+        for pin, alternatives in pins.items():
+            for move in moves:
+                child = context.child(move)
+                if move in alternatives or not child.is_legal(pin):
+                    continue
+                ready = play(child, pin)
+                for check, origin, victim, lines in checking_discoveries(ready, chess.KNIGHT, chess.QUEEN):
+                    if (origin, check.from_square, victim) != (queen, knight, target):
+                        continue
+                    yield Explanation(move, "king_escapes_pin_preserving_knight_discovery",
+                                      ("After another escape the bishop can pin the intervening knight.",
+                                       "Here the same bishop move permits a knight check."
+                                       " The opposing queen can be taken after every evasion."),
+                                      bindings=(("knight", knight), ("target", target)),
+                                      lines=tuple((move, pin, *line) for line in lines)
+                                      + tuple((escape, pin) for escape in alternatives))
+
+
+@rule(moves=moves_by(chess.KING, capture=False))
+def prevent_knight_discovery(context, moves):
+    board = context.board
+    us = board.turn
+    if board.is_check() or not any(queen_and_screening_knight(board, not us)):
+        return
+    ready = play(board, chess.Move.null())
+    for check, origin, target, _ in checking_discoveries(ready, chess.KNIGHT, chess.QUEEN):
+        for move in moves:
+            child = context.child(move)
+            if not child.is_legal(check) or child.gives_check(check):
+                continue
+            counter = chess.Move(target, origin)
+            after = play(child, check)
+            if not after.is_legal(counter):
+                continue
+            yield Explanation(move, "king_removes_check_from_knight_discovery",
+                              ("A knight check would uncover an attack on the queen.",
+                               "With the king here the knight move loses check, allowing our queen to take first."),
+                              bindings=(("knight", check.from_square), ("queen", target)),
+                              lines=((move, check, counter),))
+            # A neighboring pawn can also gain a tempo against some of
+            # the safe-looking king squares.
+            guard = chess.BB_KING_ATTACKS[move.to_square] & board.pieces_mask(chess.PAWN, us)
+            if not guard & board.attacks_mask(origin):
+                continue
+            if any(child.gives_check(push) for push in child.generate_legal_moves(from_mask=child.pawns)):
+                continue
+            yield Explanation(move, "avoid_knight_discovery_and_pawn_checks_with_guard",
+                              ("The king keeps a pawn covered against the opposing queen,"
+                               " avoids the checking discovery and permits no pawn check.",),
+                              bindings=(("pawn", chess.lsb(guard & board.attacks_mask(origin))),),
+                              lines=((move, check, counter),))

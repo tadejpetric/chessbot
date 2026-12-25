@@ -629,3 +629,22 @@ python policy_probe.py master-00012:8 Nxd4 Qxd4 b8 c3b1 --patch 2 b8
 With the queue through master-00027 ply 60 and the three corrections above, exact agreement on a 1,509-position development sample rose from 22.93% at 3293d95 to 30.48%. Ties for first fell from 20.48% to 0.40%. On a second sample of 1,584 positions, exact agreement rose from 23.36% to 29.48% and agreement within three points rose from 25.76% to 33.40%. The second sample gained 97 exact matches, improving in 48 games, declining in 10 and holding steady in 10. These are policy comparisons with T1 before search.
 
 Each sample uses 56 master games from IDs 1000–12999 and 12 TCEC games from IDs 1–699. Python Random seeds 521107 and 83625 select the games, then an offset per game for a stride of four. The first 110 master games and seven case games are excluded by board, turn, castling rights and legal en passant. Positions are deduplicated on those fields within and across samples. Neither sample contributed labels to the fit. The first sample informed feature selection.
+
+### Carlsen–Thorhallsson, 62–75. Check, pin and countercheck
+
+At 62 Kh2 lets ...Qxf4 come with check. Kf1 allows the pawn capture with a pin on Nf3 but keeps the move. At 64 Qd7 places the queen immediately beside the pinned bishop. After the played Qb7, ...Kf8 guards e7 and lifts the pin that ...Kf7 would retain. At 67 T1 rates ...Qe6 and ...Kf8 just 0.21 percentage points apart. Kf2 adds cover to Nf3 while guarding g2. The c-pawn then advances under queen protection and beyond it. [King safety](rules/defense/queen_king.py) · [Passed pawns](rules/material/queen_passer.py)
+
+With full game history held fixed, the table gives T1 logit differences in the stated order. The last two columns exchange only the indicated square's state after the given block.
+
+| Ply | Pair | Edit | Block and square | Original | Edited | Into original | Into edit |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| 62 | Kf1, Kh2 | f4f5 | 4 f4 | +1.07 | −0.14 | −0.13 | +1.59 |
+| 65 | Kf8, Qc4+ | b7c6 | 2 b7 | +0.26 | −1.50 | −0.91 | −1.50 |
+| 68 | Kf2, Qe4 | f3d2 | 2 f3 | +0.60 | −3.25 | −3.48 | +0.52 |
+| 72 | Ke2, Kf2 | remove c3 | 1 c3 | +2.18 | −1.30 | −1.10 | +1.96 |
+| 74 | Ke1, Kf2 | remove e7 | 1 e7 | +2.13 | −0.10 | −0.14 | +2.01 |
+| 75 | Kh7, Kf7 | remove e5 | 1 e5 | +1.73 | −3.88 | −3.74 | +1.57 |
+
+At 72 Ke2 can meet ...Qa2+ with Kd1, close enough to recapture after ...c2+ Qxc2 Qxc2+ Kxc2. T1 usually chooses ...Qxg2 instead of ...c2+. At 73 moving Nd4 back to f3 frees Qxc4, reversing ...Qc4+ versus ...Qa6+ from +1.06 to −5.13. Moving Qe4 to b7 as well restores +6.39.
+
+After ...Qc4+, either Kf2 or Kg1 allows ...Bc5 to pin Nd4. Ke1 keeps Nf5+ legal. After ...Bc5 Nf5+ all six evasions permit Qxc4. T1 prefers to prevent this with ...Kh7. Now Nf5 permits ...Qxe4+ and the alternative ...Kf7 would allow e6+. The [discovery rules](rules/material/discoveries.py) verify the legal branches. Python reversed all six pairs in the table after fitting. Other moves can still lead on edits, including Nd4 without c3 and Kf6 without e5.

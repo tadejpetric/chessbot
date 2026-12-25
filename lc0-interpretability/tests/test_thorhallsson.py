@@ -187,3 +187,54 @@ class ThorhallssonTests(QueueCase):
             child.push(escape)
             child.push(take)
             self.assertEqual(child.is_pinned(chess.BLACK, chess.E7), escape != witness.move)
+
+    def test_pawn_loss_is_not_a_second_queen_check(self):
+        board = replay("master-00027:62")
+        feature = "avoid_another_queen_check_on_pawn_loss"
+        analysis = self.assertFeature(board, "g1f1", feature, {chess.F4: None, chess.F5: "P"})
+        witness, = [e for e in analysis.matches if e.move.uci() == "g1f1" and e.rule == feature]
+        self.assertEqual([line_san(board, line) for line in witness.lines], ["Kf1 Qxf4", "Kh2 Qxf4+"])
+        board.push_san("Kf1")
+        self.assertFeature(board, "e3f4", "queen_takes_free_pawn_pinning_minor", {chess.F1: None, chess.H1: "K"})
+
+    def test_loose_bishop_can_be_covered_without_the_pin(self):
+        board = replay("master-00027:65")
+        feature = "king_covers_loose_minor_without_queen_pin"
+        analysis = self.assertFeature(board, "g7f8", feature, {chess.B7: None, chess.C6: "Q"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual([line_san(board, line) for line in witness.lines], ["Kf8 Qxe7+ Kxe7", "Kf7"])
+
+    def test_king_can_retake_after_the_passer_checks(self):
+        board = replay("master-00027:72")
+        feature = "king_approaches_queen_exchange_on_checking_passer"
+        analysis = self.assertFeature(board, "f1e2", feature, {chess.C3: None})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "Ke2 Qa2+ Kd1 c2+ Qxc2 Qxc2+ Kxc2")
+        self.assertFeature(board.mirror(), "f8e7", feature)
+
+    def test_escape_keeps_the_knight_free_to_uncover_the_queen(self):
+        board = replay("master-00027:74")
+        feature = "king_escapes_pin_preserving_knight_discovery"
+        analysis = self.assertFeature(board, "f1e1", feature, {chess.E7: None})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        after = board.copy()
+        for san in ("Ke1", "Bc5", "Nf5+"):
+            after.push_san(san)
+        self.assertEqual({line[3] for line in witness.lines if len(line) == 5}, set(after.legal_moves))
+        self.assertIn("Ke1 Bc5 Nf5+ gxf5 Qxc4", [line_san(board, line) for line in witness.lines])
+        for escape, pin in (line for line in witness.lines if len(line) == 2):
+            pinned = board.copy()
+            pinned.push(escape)
+            pinned.push(pin)
+            self.assertTrue(pinned.is_pinned(chess.WHITE, chess.D4))
+        self.assertFeature(board.mirror(), "f8e8", feature)
+
+    def test_prophylaxis_reverses_the_discovery_and_avoids_pawn_check(self):
+        board = replay("master-00027:75")
+        feature = "avoid_knight_discovery_and_pawn_checks_with_guard"
+        analysis = self.assertFeature(board, "g7h7", feature, {chess.E4: None, chess.B7: "Q"})
+        witness, = [e for e in analysis.matches if e.rule == feature]
+        self.assertEqual(line_san(board, witness.lines[0]), "Kh7 Nf5 Qxe4+")
+        board.push_san("Kf7")
+        board.push_san("e6+")
+        self.assertTrue(board.is_check())

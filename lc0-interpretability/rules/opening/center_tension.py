@@ -2,9 +2,9 @@
 
 import chess
 
-from ..core import Explanation
+from ..core import Context, Explanation
 from ..geometry import exchange_on, play
-from ..queries import CENTER, moves_by
+from ..queries import CENTER, double_pawn_advances, moves_by
 from ..registry import rule
 
 
@@ -63,6 +63,23 @@ def knight_takes_instead_of_exposing_queen(context, moves):
                                        "The knight capture can answer the same development by taking the knight."),
                                       bindings=(("developing_knight", develop.from_square),),
                                       lines=((take, develop, trade), (queen_take, develop)))
+
+
+@rule(when=double_pawn_advances)
+def supported_break_with_knight_recovery(context):
+    board = context.board
+    for square, move in context.query(double_pawn_advances).items():
+        target = chess.BB_SQUARES[square]
+        if not target & CENTER or not board.attackers_mask(board.turn, square) & board.knights:
+            continue
+        child = context.child(move)
+        for take in child.generate_legal_captures(from_mask=child.pawns & ~CENTER, to_mask=target):
+            for recovery in knight_takes_instead_of_exposing_queen(Context(play(child, take))):
+                if recovery.move.to_square == square:
+                    yield Explanation(move, "center_break_with_knight_recovery_avoids_queen_chase",
+                                      ("The central push offers an exchange against a flank pawn.",
+                                       "The knight can recapture, avoiding development with tempo on the queen."),
+                                      lines=tuple((move, take, *line) for line in recovery.lines))
 
 
 @rule(moves=moves_by(chess.PAWN, target=chess.PAWN, to_mask=CENTER))
