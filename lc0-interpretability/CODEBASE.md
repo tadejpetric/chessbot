@@ -772,7 +772,7 @@ python corpus.py --db /tmp/lc0-queue.sqlite collect --for-fit --pgn ../datasets/
   --locator-file queue-locators.txt
 python corpus.py --db /tmp/lc0-queue.sqlite fit results/queue-readout.json --epochs 80 \
   --prioritize-moves --repetition-controls --fen-controls fen-locators.txt \
-  --rank-file strategy-locators.txt --rank-game master-00031
+  --rank-file strategy-locators.txt --rank-game master-00032
 ```
 
 For another sample, `--stride 16` takes plies 0, 16, 32 and so on. The default stride of 1 collects every position preceding a played move. Omit the game limit to read the whole PGN. Re-running collection can extend the sample at a denser stride.

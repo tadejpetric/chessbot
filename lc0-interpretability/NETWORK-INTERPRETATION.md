@@ -788,3 +788,19 @@ python policy_probe.py master-00031:44 f4 Rgf1 g4h5 --patch 1 g4
 python policy_probe.py master-00031:47 c4 exf4 b5b7 --patch 1 b5
 python policy_probe.py master-00031:129 Bh7 Kc4 e4e5 --patch 1 e4
 ```
+
+### Carlsen–Plachkinova, 8–97. Counterattacks and the outside passer
+
+At 8, T1 follows e3 b5 a4 b4 Nb1. Playing [a4 first](rules/opening/gambit_pawn.py) allows a4 b5 axb5 cxb5 Nxb5. Its lead over e3 falls from +3.06 to −2.95 if c6 goes back to c7 and to −2.52 if Nc3 goes back to b1. Swapping the c3 state after block 1 gives −1.81 and +0.32. At 16, Ne5 chases the bishop without exposing the queen. Returning Bg4 to f5 reverses Ne5 versus castling from +1.54 to −2.71 (g4 swaps −1.44 and +1.27). At 17 ...Bf5 meets Nd3 with ...Bxd3. After ...Bh5 the same knight retreat joins Qb3 against Bb4.
+
+At 23 ...Qb6 defends the bishop and attacks d4. T1 answers Rfe1 with ...Qxd4 (54%). Moving Bb4 to d6 reverses ...Qb6 versus ...Rd8 from +0.67 to −3.82. At 25, after the queen went to e7, ...Rd8 attacks that pawn. Putting the queen back on c7 reverses ...Rd8 versus ...Nbd7 from +0.47 to −0.45 (e7 swaps −0.36 and +0.15).
+
+The [edge counterattack](rules/material/cross_attacks.py) ...h6 at 49 allows gxf5 hxg5, taking the other bishop. Moving Bg5 back to f4 changes ...h6 versus ...Bc2 from +1.72 to −3.33. Swapping g5 gives −2.98 and +2.46.
+
+At 80 Be1 R8d5 attacks both bishops with the rear rook aiming through Bb5 at its own passer. With the bishop on c6, T1 takes that rook in the corresponding line at 78. Moving Bb5 back to c6 at 80 reverses Be3 versus Be1 from +0.35 to −0.85 (b5 swaps −0.22 and +0.29). At 94, Bc5 and Bd6 both meet ...a3 with Bxa3. After Bd6 T1 chooses ...Rb6 Bc5. After Bc5 it answers ...Rb5 with Bxb5 (79%) using the [other bishop](rules/bishops_against_rook.py). The effect of moving that bishop to f3 is small, reducing the Bc5 lead from +0.28 to +0.07.
+
+```sh
+python policy_probe.py master-00032:8 a4 e3 c3b1 --patch 1 c3
+python policy_probe.py master-00032:49 h6 Bc2 g5f4 --patch 1 g5
+python policy_probe.py master-00032:80 Be3 Be1 b5c6 --patch 1 b5
+```
