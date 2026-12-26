@@ -758,3 +758,17 @@ python policy_probe.py master-00029:17 gxf6 Qxf6 e5e6 --patch 1 e5
 python policy_probe.py master-00029:62 Nd4 Qxd3 g8h8 --patch 1 g8
 python policy_probe.py master-00029:98 Kd2 Kd3 d1a1 --patch 1 d1
 ```
+
+### Stokke–Carlsen, 3–22. Preparing b4
+
+At 3, reversing the g-pawn advance changes T1's ...g6 versus ...Nc6 margin from +0.65 to −0.70. Swapping g3 after block 1 gives −0.40 and +0.07. By 10, both sides have fianchettoed. T1 prefers Rb1 to d3 by +0.80. Moving a3 to a2 gives −0.16 and swapping the a3 state gives −2.10 and +1.19. Moving c5 to c7 gives −0.23 and the c5 swaps give −0.71 and +0.73. Both pawns participate in the [b-file exchange](rules/opening/symmetrical_english.py). After Rb1 e6 b4 cxb4 axb4 Nxb4, T1 gives Rxb4 90%.
+
+At 11, ...e6 frees e7 for the knight, keeping the g7 bishop aimed at Nc3 if the b-pawn advances. T1 follows ...e6 b4 Nge7 (82% for the knight move). Moving Bg7 to f8 changes ...e6 versus ...Nf6 from +1.94 to −1.46, with g7 swaps of −1.34 and +1.05. After ...a5 two pawns contest b4. At 13, moving a5 back to a7 reverses ...Nf6 versus ...e6 from +0.53 to −0.84.
+
+At 19, Nc2 blocks White's diagonal from d1 to a4. T1 answers ...a4 Nxa4 with ...Rxa4 (92%). Putting the knight back on e1 changes ...a4 versus ...Qc8 from +0.22 to −0.79. The c2 swaps give −1.09 and +0.72. After ...Rb8 d3, T1 instead follows ...Ne8 Bd2 Nc7, reaching a post that covers b5.
+
+```sh
+python policy_probe.py master-00030:10 Rb1 d3 c5c7 --patch 1 c5
+python policy_probe.py master-00030:11 e6 Nf6 g7f8 --patch 1 g7
+python policy_probe.py master-00030:19 a4 Qc8 c2e1 --patch 1 c2
+```
