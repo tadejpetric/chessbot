@@ -76,6 +76,16 @@ def game_split(game_hash, name):
     return {0: "test", 1: "validation"}.get(bucket, "train")
 
 
+def policy_input(board):
+    """Use the same history and legal move ordering for probes, controls and labels."""
+    from network import encode
+
+    planes = encode(board, repeat_fen=True)
+    legal = sorted(m.uci() for m in board.legal_moves)
+    key = digest(planes.tobytes() + " ".join(legal).encode())
+    return key, planes, legal
+
+
 def label_position(model, board, planes, legal):
     out = model.forward(planes)
     logits = out.legal_logits(board)
@@ -84,7 +94,7 @@ def label_position(model, board, planes, legal):
 
 
 def collect(db, path, weights, stride, fixtures, limit, *, locators=None, for_fit=False):
-    from network import Network, encode
+    from network import Network
 
     model = None
     visited = added = 0
@@ -122,9 +132,7 @@ def collect(db, path, weights, stride, fixtures, limit, *, locators=None, for_fi
                 missing = selected - existing
                 for ply, move in enumerate(islice(moves, max(missing, default=-1) + 1)):
                     if ply in missing:
-                        planes = encode(board, repeat_fen=True)
-                        legal = sorted(m.uci() for m in board.legal_moves)
-                        key = digest(planes.tobytes() + " ".join(legal).encode())
+                        key, planes, legal = policy_input(board)
                         if not db.execute("SELECT 1 FROM labels WHERE input=?", (key,)).fetchone():
                             if model is None:
                                 model = Network(weights)
@@ -255,7 +263,7 @@ def repetition_controls(db, queue, weights, *, cycles=True, extra=(), edits=None
     Recompute both sides of each comparison. Removing history can change
     the teacher's choice as well as which chess features are present.
     """
-    from network import Network, encode
+    from network import Network
 
     edits = edits or {}
     teacher = None
@@ -284,9 +292,7 @@ def repetition_controls(db, queue, weights, *, cycles=True, extra=(), edits=None
                     raise ValueError(f"No legal moves after edit {name}:{ply} {spec}")
             # Encode the edited position from scratch. A state swap in
             # policy_probe deliberately preserves the old history instead.
-            planes = encode(variant, repeat_fen=True)
-            legal = sorted(m.uci() for m in variant.legal_moves)
-            key = digest(planes.tobytes() + " ".join(legal).encode())
+            key, planes, legal = policy_input(variant)
             # Never import another split's input into the training population.
             if key in seen or db.execute("SELECT 1 FROM samples WHERE input=?", (key,)).fetchone():
                 continue
