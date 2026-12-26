@@ -249,7 +249,7 @@ def training_snapshot(db, version):
     return {"positions": count, "sha256": fingerprint.hexdigest()}
 
 
-def repetition_controls(db, queue, weights, *, cycles=True, extra=()):
+def repetition_controls(db, queue, weights, *, cycles=True, extra=(), edits=None):
     """Pair short cycles or selected examples with a fresh evaluation without history.
 
     Recompute both sides of each comparison. Removing history can change
@@ -257,33 +257,47 @@ def repetition_controls(db, queue, weights, *, cycles=True, extra=()):
     """
     from network import Network, encode
 
+    edits = edits or {}
     teacher = None
     controls = []
     seen = set()
     fingerprint = hashlib.sha256()
     for _, features, _, _, location in queue:
-        if location not in extra and not (cycles and "resumes_recent_cycle" in features.position):
+        game, name, ply = location
+        specs = list(edits.get((name, ply), ()))
+        if location in extra or (cycles and "resumes_recent_cycle" in features.position):
+            specs.insert(0, "")
+        if not specs:
             continue
-        game, _, ply = location
         start, moves = db.execute("SELECT start,moves FROM games WHERE id=?", (game,)).fetchone()
         board = chess.Board(start)
         for move in moves.split()[:ply]:
             board.push_uci(move)
         board.clear_stack()
-        planes = encode(board, repeat_fen=True)
-        legal = sorted(m.uci() for m in board.legal_moves)
-        key = digest(planes.tobytes() + " ".join(legal).encode())
-        # Never import another split's input into the training population.
-        if key in seen or db.execute("SELECT 1 FROM samples WHERE input=?", (key,)).fetchone():
-            continue
-        seen.add(key)
-        if teacher is None:
-            teacher = Network(weights)
-        target = label_position(teacher, board, planes, legal)
-        analysis = analyze(board)
-        choice = analysis.proof.move.uci() if analysis.proof else None
-        controls.append((target, Features.from_analysis(analysis), analysis.status, choice, location))
-        fingerprint.update(key.encode())
+        for spec in specs:
+            variant = board
+            if spec:
+                from experiment import edit_board
+                from policy_probe import changes
+                variant = edit_board(board, changes(board, spec))
+                if not any(variant.legal_moves):
+                    raise ValueError(f"No legal moves after edit {name}:{ply} {spec}")
+            # Encode the edited position from scratch. A state swap in
+            # policy_probe deliberately preserves the old history instead.
+            planes = encode(variant, repeat_fen=True)
+            legal = sorted(m.uci() for m in variant.legal_moves)
+            key = digest(planes.tobytes() + " ".join(legal).encode())
+            # Never import another split's input into the training population.
+            if key in seen or db.execute("SELECT 1 FROM samples WHERE input=?", (key,)).fetchone():
+                continue
+            seen.add(key)
+            if teacher is None:
+                teacher = Network(weights)
+            target = label_position(teacher, variant, planes, legal)
+            analysis = analyze(variant)
+            choice = analysis.proof.move.uci() if analysis.proof else None
+            controls.append((target, Features.from_analysis(analysis), analysis.status, choice, location))
+            fingerprint.update(key.encode())
     return controls, {"positions": len(controls), "sha256": fingerprint.hexdigest()}
 
 
@@ -322,8 +336,8 @@ def positive_int(string):
     return value
 
 
-def locator_file(filename):
-    """Read explicit queue positions, one DatasetId:ply per line."""
+def locator_file(filename, *, allow_edits=False):
+    """Read queue positions, optionally with a policy_probe edit per row."""
     result = []
     try:
         stream = Path(filename).open()
@@ -334,7 +348,13 @@ def locator_file(filename):
             entry = line.partition("#")[0].strip()
             if entry:
                 try:
-                    result.append(parse_locator(entry))
+                    if allow_edits:
+                        locator, *spec = entry.split()
+                        if len(spec) > 1:
+                            raise argparse.ArgumentTypeError("combine simultaneous edits with commas")
+                        result.append((*parse_locator(locator), spec[0] if spec else ""))
+                    else:
+                        result.append(parse_locator(entry))
                 except argparse.ArgumentTypeError as error:
                     raise argparse.ArgumentTypeError(f"{filename}:{number}: {error}") from error
     if not result:
@@ -370,8 +390,8 @@ def main():
                      help="include all training positions from this game in move ranking (repeatable)")
     fit.add_argument("--repetition-controls", action="store_true",
                      help="also fit the move policy of repeated training boards with history cleared")
-    fit.add_argument("--fen-controls", type=locator_file, metavar="PATH",
-                     help="also fit a fresh T1 policy with history cleared on these training positions")
+    fit.add_argument("--fen-controls", type=lambda path: locator_file(path, allow_edits=True), metavar="PATH",
+                     help="fit fresh T1 policies on stackless training positions with optional piece edits")
     fit.add_argument("--weights", type=Path, help="checkpoint for history controls")
     score = sub.add_parser("evaluate")
     score.add_argument("model", type=Path)
@@ -432,13 +452,23 @@ def main():
                     model.update(target, features, 0.3 / math.sqrt(1 + epoch), policy=queue is None)
             if args.repetition_controls or args.fen_controls:
                 try:
-                    extra, _ = ranking_locations(queue, args.fen_controls or (), ())
+                    requested = args.fen_controls or ()
+                    selected, _ = ranking_locations(queue, [(n, p) for n, p, _ in requested], ())
+                    edits = {}
+                    plain = set()
+                    for name, ply, spec in requested:
+                        if spec:
+                            edits.setdefault((name, ply), []).append(spec)
+                        else:
+                            plain.add((name, ply))
+                    extra = {loc for loc in selected if loc[1:] in plain}
+                    controls, info = repetition_controls(db, queue, weights, cycles=args.repetition_controls,
+                                                         extra=extra, edits=edits)
                 except ValueError as error:
                     parser.error(str(error))
-                controls, info = repetition_controls(db, queue, weights, cycles=args.repetition_controls, extra=extra)
                 if args.fen_controls:
                     info["include_cycles"] = args.repetition_controls
-                    info["locators"] = sorted(f"{name}:{ply}" for _, name, ply in extra)
+                    info["locators"] = sorted({f"{n}:{p} {spec}".rstrip() for n, p, spec in requested})
                     snapshot["history_controls"] = info
                 else:
                     snapshot["repetition_controls"] = info

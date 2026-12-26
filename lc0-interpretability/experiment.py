@@ -28,7 +28,8 @@ EDITS = {
 }
 
 
-def edit_pieces(board, planes, edits):
+def edit_board(board, edits):
+    """Apply simultaneous piece edits and validate the resulting board."""
     edited = board.copy(stack=False)
     for name, symbol in edits.items():
         square = chess.parse_square(name)
@@ -43,6 +44,11 @@ def edit_pieces(board, planes, edits):
         edited.ep_square = None
     if not edited.is_valid():
         raise ValueError(f"Invalid edited board: {edited.fen()}")
+    return edited
+
+
+def edit_pieces(board, planes, edits):
+    edited = edit_board(board, edits)
     # Hold the history and auxiliary planes fixed to isolate current pieces.
     edited_planes = planes.copy()
     edited_planes[:, :12] = encode(edited)[:, :12]

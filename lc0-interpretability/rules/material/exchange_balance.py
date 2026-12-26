@@ -96,6 +96,30 @@ def pawn_defense(board, move, child, threats):
                               bindings=(("pawn", square), ("attacker", line[0].from_square)), lines=((move,),))
 
 
+def checking_capture_after_exchange(board, move, replies, cost):
+    """A local loss can open a different file for a compensating check."""
+    if len(replies) < 3 or len(replies) % 2 == 0:
+        return
+    us = board.turn
+    sliders = (board.rooks | board.queens | board.bishops) & board.occupied_co[us]
+    if not sliders:
+        return
+    after = play(board, move)
+    for reply in replies:
+        after.push(reply)
+    for take in after.generate_legal_captures(from_mask=sliders):
+        if take.to_square == move.to_square or not after.gives_check(take):
+            continue
+        between = chess.between(take.from_square, take.to_square)
+        if not between & board.occupied & ~after.occupied:
+            continue
+        if material_gain(after, take) - exchange_on(play(after, take), take.to_square)[0] >= cost:
+            yield Explanation(move, "local_exchange_opens_compensating_capture_with_check",
+                              ("After the exchanges on the destination a line opens to another target."
+                               " The checking capture there can recover the local deficit.",),
+                              lines=((move, *replies, take),))
+
+
 @rule()
 def exchange_balance(context):
     board = context.board
@@ -120,6 +144,7 @@ def exchange_balance(context):
         if balance >= 0 and safe_elsewhere:
             yield from piece_activity(board, move, child)
         if balance < 0:
+            yield from checking_capture_after_exchange(board, move, replies, -balance)
             if balance == -1:
                 yield Explanation(move, "local_exchange_costs_pawn",
                                   ("Captures at the destination can cost a pawn.",), lines=lines)

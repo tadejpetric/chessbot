@@ -9,3 +9,8 @@ master-00004:37
 master-00004:48
 master-00005:6
 master-00005:36
+# Open the defending queen's line, then take her off that line.
+master-00021:39 d2f3
+master-00021:39 d2f3,f2g3
+master-00021:41 d2f3
+master-00021:41 d2f3,f2g3

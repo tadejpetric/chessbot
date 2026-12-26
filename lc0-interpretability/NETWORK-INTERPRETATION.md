@@ -772,3 +772,19 @@ python policy_probe.py master-00030:10 Rb1 d3 c5c7 --patch 1 c5
 python policy_probe.py master-00030:11 e6 Nf6 g7f8 --patch 1 g7
 python policy_probe.py master-00030:19 a4 Qc8 c2e1 --patch 1 c2
 ```
+
+### Hersvik–Carlsen, 24–129. Playing around a blocked center
+
+With the e-pawns locked, [both wings](rules/flank/locked_center.py) offer exchanges. At 30 the a-rook can lift behind a4 while backing Bb2. Moving b5 to b7 changes Ra2 versus Qe2 from +0.60 to −1.02 (block 1 swaps −2.46 and −0.14). At 31 the a-file has closed. Moving a5 back to a4 reverses ...Rad8 versus ...Rfd8 (+1.46 to −0.90).
+
+At 34, T1 follows Rf1 Rf8 f4 exf4 gxf4, leaving a rook behind the new pawn. Advancing e4 to e5 changes Rf1 versus h5 from +2.44 to −1.14. At 39, ...Bf6 permits Ng4 (44%) Be7 (50%) Nxe5 (52%). The knight hits the bishop and its new charge at once. By 41 White has occupied g4. Putting the queen back on h5 reverses ...Bf6 versus ...Bd6 (+0.83 to −1.50).
+
+At 44, moving Qg4 to h5 reverses f4 versus Rgf1 (+0.95 to −0.66, g4 swaps −0.59 and +1.35). The local exchange f4 exf4 gxf4 Qxf4+ Qxf4 Nxf4 loses a pawn but clears the g-file for Rxg7+ (70%). T1 prefers ...c4 to taking on f4. At 47, after ...c4 dxc4 the d-file opens for ...Rd2+. In the line ...bxc4 Nxc4, it prefers ...Bb5 (75%), using the square the pawn just cleared. Moving b5 to b7 changes ...c4 versus ...exf4 from +2.02 to −0.23. The two lines are possible compensation, not forced wins.
+
+In the [bishop ending](rules/bishop_and_passers.py), ...Ba6 at 101 escapes the king and meets Nc4 with ...Bxc4 (84%). With the knight moved from b2 to d1, ...Ba6 versus ...Bh5 changes from +0.98 to −1.16. At 127 ...Bg8 beats ...e3+ by 4.70 logits and T1 answers h7 with ...Bxh7 (96%). At 129 ...Bh7 blocks h6 and guards e4. Moving e4 to e5 changes ...Bh7 versus ...Kc4 from +0.14 to −0.39 (e4 swaps −1.52 and −0.05).
+
+```sh
+python policy_probe.py master-00031:44 f4 Rgf1 g4h5 --patch 1 g4
+python policy_probe.py master-00031:47 c4 exf4 b5b7 --patch 1 b5
+python policy_probe.py master-00031:129 Bh7 Kc4 e4e5 --patch 1 e4
+```

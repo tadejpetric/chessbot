@@ -581,6 +581,23 @@ class CorpusTests(unittest.TestCase):
                 self.assertEqual(original[chess.E2, 26], 1)
                 self.assertEqual(cleared[chess.E4, 26], 1)
 
+                # Each intervention starts from the same stackless root.
+                # Both the legal policy and the features follow the edited board.
+                edits = {location[1:]: ["g1f3", "b1c3", "g1f3"]}
+                edited, info = repetition_controls(db, queue, weights, cycles=False, edits=edits)
+                self.assertEqual(info["positions"], 2)
+                self.assertEqual(forward.call_count, 5)
+                cases = [(chess.F3, chess.C3, "f3g5"), (chess.C3, chess.F3, "c3b5")]
+                for sample, call, (moved, other, jump) in zip(edited, forward.call_args_list[3:], cases, strict=True):
+                    target, features, _, _, origin = sample
+                    self.assertEqual(origin, location)
+                    self.assertIn(jump, target.policy)
+                    self.assertIn(jump, features.moves)
+                    planes = call.args[0]
+                    self.assertEqual(planes[moved, 1], 1)
+                    self.assertEqual(planes[moved, 27], 1)
+                    self.assertEqual(planes[other, 1], 0)
+
     def test_resume_and_shared_input_split(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

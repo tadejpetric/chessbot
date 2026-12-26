@@ -54,10 +54,12 @@ def fit_queue_policy(model, examples, epochs, *, rank_locations=None):
     model.policy = dict(zip(names, result.x.tolist(), strict=True))
     # With many common activity terms, allow a smaller logit lead and
     # charge more for changes that would affect many unrelated positions.
-    prioritize_moves(model, examples, margin=.015, reuse_power=1.5, rank_locations=rank_locations)
+    prioritize_moves(model, examples, margin=.015, reuse_power=1.5, rank_locations=rank_locations,
+                     policy_rows=(table, board, target))
 
 
-def prioritize_moves(model, training_examples, *, margin=.15, reuse_power=1., rank_locations=None):
+def prioritize_moves(model, training_examples, *, margin=.15, reuse_power=1., rank_locations=None,
+                     policy_rows=None):
     """Leave a good ordering alone. Otherwise prefer the exact T1 move."""
     counts = Counter()
     comparisons = []
@@ -83,7 +85,7 @@ def prioritize_moves(model, training_examples, *, margin=.15, reuse_power=1., ra
         comparisons.append((good, others, good[0], True))
     if needs_fit:
         costs = {name: count ** reuse_power for name, count in counts.items()}
-        refine_policy(model, model.policy, costs, comparisons, margin)
+        refine_policy(model, model.policy, costs, comparisons, margin, policy_rows=policy_rows)
 
 
 def choose_winners(table, starts, board, accepted, weights, costs, margin):
@@ -147,14 +149,34 @@ def choose_winners(table, starts, board, accepted, weights, costs, margin):
     return current, diff
 
 
-def project(weights, costs, diff, starts, board, margin):
-    """Minimize the weighted squared displacement for the chosen ordering.
+def policy_metric(table, board, target):
+    """Cost of changing relative scores of moves that T1 considers plausible.
 
-    A row is the difference of two moves' feature vectors. Rescale columns
-    by inverse root cost, then normalize each comparison. Solving the dual
-    allows a later constraint to retract an earlier, unnecessary correction.
+    A step d costs ||d||² plus the sum of within-board variances of the
+    logit changes Xd under T1's policies. A change common to all candidates
+    cancels. Build the covariance from sparse first and second moments.
     """
-    scale = 1. / np.sqrt(costs)
+    weighted = table.multiply(target[:, None]).tocsr()
+    group = sparse.csr_matrix((np.ones(len(board)), (board, np.arange(len(board)))))
+    means = group @ weighted
+    covariance = (table.T @ weighted - means.T @ means).toarray()
+    return covariance + np.eye(table.shape[1])
+
+
+def project(weights, costs, diff, starts, board, margin, policy_rows=None):
+    """Minimize squared displacement for the chosen ordering.
+
+    Only columns that distinguish candidates need to participate. Whiten
+    these columns by the cost metric, then normalize each comparison.
+    The dual lets later constraints retract unnecessary corrections.
+    """
+    columns = np.unique(diff.indices)
+    if policy_rows is not None:
+        table, groups, target = policy_rows
+        metric = policy_metric(table[:, columns], groups, target)
+        transform = np.linalg.inv(np.linalg.cholesky(metric)).T
+    else:
+        transform = sparse.diags(1. / np.sqrt(costs[columns]))
     active = np.zeros(len(board), bool)
     multipliers = np.zeros(len(board))
     current = weights
@@ -170,9 +192,13 @@ def project(weights, costs, diff, starts, board, margin):
             break
         active |= new
         rows = diff[active]
-        scaled = rows.multiply(scale).tocsr()
-        norms = np.sqrt(np.asarray(scaled.power(2).sum(axis=1)).ravel())
-        matrix = scaled.multiply((1 / norms)[:, None]).tocsr()
+        scaled = rows[:, columns] @ transform
+        if sparse.issparse(scaled):
+            norms = np.sqrt(np.asarray(scaled.power(2).sum(axis=1)).ravel())
+            matrix = scaled.multiply((1 / norms)[:, None]).tocsr()
+        else:
+            norms = np.linalg.norm(scaled, axis=1)
+            matrix = scaled / norms[:, None]
         rhs = (margin - rows @ weights) / norms
 
         def dual(x):
@@ -183,11 +209,12 @@ def project(weights, costs, diff, starts, board, margin):
                           bounds=[(0., None)] * len(rhs),
                           options={"maxiter": 600, "ftol": 1e-12, "gtol": 1e-9})
         multipliers[active] = result.x
-        current = weights + (matrix.T @ result.x) * scale
+        current = weights.copy()
+        current[columns] += transform @ (matrix.T @ result.x)
     return None
 
 
-def refine_policy(model, fitted, counts, comparisons, margin):
+def refine_policy(model, fitted, counts, comparisons, margin, *, policy_rows=None):
     """Rank distinct candidates, retaining a feasible fit if refinement stalls."""
     moves, starts, acceptable = [], [], []
     for good, others, preferred, _ in comparisons:
@@ -214,7 +241,7 @@ def refine_policy(model, fitted, counts, comparisons, margin):
     board = np.repeat(np.arange(len(starts)), np.diff(np.r_[starts, len(moves)]))
     table = feature_table(moves, names)
     feasible, diff = choose_winners(table, starts, board, np.array(acceptable), weights, costs, margin)
-    projected = project(weights, costs, diff, starts, board, margin)
+    projected = project(weights, costs, diff, starts, board, margin, policy_rows)
     result = feasible if projected is None else projected
     model.policy = {**fitted, **dict(zip(names, result.tolist(), strict=True))}
     return bool(np.all((diff @ result)[np.diff(diff.indptr) > 0] > 1e-6))

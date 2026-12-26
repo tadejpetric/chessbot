@@ -183,3 +183,62 @@ def reinforce_center_with_rook(context):
                 yield Explanation(move, "castled_rook_backs_pawn_on_fianchetto_diagonal",
                                   ("The rook guards the center pawn against both a knight and the fianchetto bishop.",),
                                   bindings=(("pawn", pawn),), lines=((move,),))
+
+
+@rule(when=across_diagonal)
+def second_diagonal(context):
+    board = context.board
+    us = board.turn
+    third = chess.BB_RANK_3 if us else chess.BB_RANK_6
+    own = board.pieces_mask(chess.PAWN, us)
+    if not (corner_bishop(board, us, chess.BB_FILE_G)
+            and board.pieces_mask(chess.BISHOP, us) & chess.BB_BACKRANKS & chess.BB_FILE_C):
+        return
+    if not (own & CENTER & chess.BB_FILE_E and own & third & chess.BB_FILE_D):
+        return
+    for move in context.query(moves_by(chess.PAWN, to_mask=third & chess.BB_FILE_B, capture=False)):
+        target = move.from_square
+        enemy_knights = board.pieces_mask(chess.KNIGHT, not us)
+        if (chess.BB_DIAG_ATTACKS[target][0] & enemy_knights
+                and any(not chess.between(target, k) & board.occupied
+                        for k in chess.scan_forward(chess.BB_DIAG_ATTACKS[target][0] & enemy_knights))):
+            yield Explanation(move, "prepare_second_fianchetto_aimed_at_knight",
+                              ("The e-pawn holds the center with d-pawn support. The b-pawn"
+                               " clears a diagonal from the queen bishop's next post to an enemy knight.",))
+
+
+@rule(when=across_diagonal)
+def queen_behind_pawn_chain(context):
+    board = context.board
+    us = board.turn
+    if not corner_bishop(board, us, chess.BB_FILE_B):
+        return
+    own = board.pieces_mask(chess.PAWN, us)
+    third = chess.BB_RANK_3 if us else chess.BB_RANK_6
+    second = chess.BB_RANK_2 if us else chess.BB_RANK_7
+    if not own & third & chess.BB_FILE_D:
+        return
+    for move in context.query(moves_by(chess.QUEEN, from_mask=chess.BB_BACKRANKS,
+                                       to_mask=second & chess.BB_FILE_C, capture=False)):
+        guard = context.child(move).attacks_mask(move.to_square) & own
+        if guard & chess.BB_FILE_C and guard & chess.BB_FILE_D and guard & chess.BB_FILE_B:
+            yield Explanation(move, "queen_backs_three_pawns_beside_fianchetto",
+                              ("The queen supports the b-, c- and d-pawns together from the second rank.",))
+
+
+@rule(when=across_diagonal)
+def advance_beside_c_pawn(context):
+    board = context.board
+    us = board.turn
+    own = board.pieces_mask(chess.PAWN, us)
+    if not (corner_bishop(board, us, chess.BB_FILE_B)
+            and corner_bishop(board, not us, chess.BB_FILE_B)):
+        return
+    fourth = chess.BB_RANK_4 if us else chess.BB_RANK_5
+    for move in context.query(moves_by(chess.PAWN, to_mask=fourth & chess.BB_FILE_B, capture=False)):
+        end = move.to_square
+        if not (own & fourth & chess.BB_FILE_C) or context.captures_on_landing(move):
+            continue
+        yield Explanation(move, "expand_beside_c_pawn_in_front_of_fianchetto",
+                          ("The b-pawn advances safely alongside the c-pawn between the opposing"
+                           " fianchetto bishops.",), lines=((move,),))

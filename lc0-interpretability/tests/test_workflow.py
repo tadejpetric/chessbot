@@ -37,6 +37,11 @@ class WorkflowTests(QueueCase):
             path = Path(directory) / "locators.txt"
             path.write_text("# first game\nmaster-00001:2\n\nmaster-00001:4 # control\n")
             self.assertEqual(locator_file(path), [("master-00001", 2), ("master-00001", 4)])
+            path.write_text("master-00001:2 g1f3,b1c3 # paired edit\nmaster-00001:4\n")
+            self.assertEqual(locator_file(path, allow_edits=True),
+                             [("master-00001", 2, "g1f3,b1c3"), ("master-00001", 4, "")])
+            with self.assertRaises(argparse.ArgumentTypeError):
+                locator_file(path)
             for invalid in ("# empty\n", "master-00001:-1", "master-00001:0\nbroken"):
                 path.write_text(invalid)
                 with self.assertRaises(argparse.ArgumentTypeError):

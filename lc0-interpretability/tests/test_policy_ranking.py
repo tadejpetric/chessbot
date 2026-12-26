@@ -1,7 +1,9 @@
 import unittest
 
+import numpy as np
+
 from corpus import prioritize_moves, refine_policy
-from policy_fit import fit_queue_policy
+from policy_fit import feature_table, fit_queue_policy, policy_metric
 from predictor import Features, Prediction, Readout
 
 
@@ -114,6 +116,16 @@ class PolicyRankingTests(unittest.TestCase):
             prioritize_moves(model, [(target, f, None, None, None) for f in examples])
             self.assertAlmostEqual(model.policy["x"], .65 / 3)
             self.assertAlmostEqual(model.policy["y"], .65 / 3 - .15)
+
+    def test_policy_cost_ignores_shared_offsets_and_accounts_for_overlap(self):
+        # The first board has two plausible moves with different cover.
+        # On the second only one move has mass, so the extra pressure
+        # on its rival should not make this correction more expensive.
+        table = feature_table([{"check": 1., "guard": 1.}, {"check": 1., "attack": 1.},
+                               {"attack": 2.}, {}], ["check", "guard", "attack"])
+        metric = policy_metric(table, np.array([0, 0, 1, 1]), np.array([.75, .25, 0., 1.]))
+        delta = np.array([0., 1., -1.])
+        np.testing.assert_allclose(metric, np.eye(3) + .75 * .25 * np.outer(delta, delta))
 
     def test_selected_rankings_still_learn_from_other_training_positions(self):
         from corpus import ranking_locations
