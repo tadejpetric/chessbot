@@ -695,3 +695,30 @@ At 93, 97 and 101 the same pieces occupy the same squares and Black has the same
 For the middle columns use `encode(board.copy(stack=1), repeat_fen=True)` and `stack=False`, preserving the clock. For the last column set `x[:, 12:104:13] = 0` on the full input. Removing repetition flags alone has opposite effects at 97 and 101. The [cycle rule](rules/repetition.py) distinguishes a voluntary king return from giving or answering check. A separate rule tracks the newly defended target. With six additional history-cleared inputs in the policy fit, Python reproduces the choice across all three history lengths at all three visits. These features approximate the observed choice. The swaps do not establish how T1 represents a defender or a repetition internally.
 
 One earlier correction came from replaying the game after fitting. At 71 ...c3 clears the e6–a2 diagonal. T1 chooses ...Qa2+ after either Ke2 or Kf2. The [passer rule](rules/material/queen_passer.py) checks for those newly available queen checks.
+
+### Nilssen–Carlsen, 0–42. Timing the pawn recovery
+
+At 7 T1 answers ...Bb4+ with Bd2 (74%), occupying a square shared by both knights. Moving Nf3 to g1 reverses ...Bb4+ versus ...dxc4 from +1.40 to −1.99 logits. By ply 10 O-O keeps c3 free so that after ...dxc4, Qc2 attacks c4 and h7. Nc3 would obstruct the file. At 11 moving b7 to b6 removes the double push that could hold c4. T1 flips ...dxc4 versus ...c6 from +1.19 to −2.49.
+
+At 13 ...a6 prepares to chase the queen after Qxc4. T1 anticipates the chase and chooses a4 at 14. After ...b5 axb5, ...axb5 opens Rxa8 and T1 instead chooses ...Bb7 (92%). After ...b5 it actually prefers Ne5 (50%) to axb5 (23%). The [edge lever](rules/opening/long_diagonal.py) recognizes the available rook tactic. At 20 Nc3 anticipates ...Nb4 Qb3 Nbd5 Nxd5. The knight can take the chaser once it blocks the attack on e6.
+
+The table reports T1 logit differences. Each swap exchanges the source square's state after block 1, with the original history planes held fixed.
+
+| Ply | Pair | Edit | Original | Edited | Into original | Into edit |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| 5 | Nf6, c6 | e6e7 | +2.21 | −3.30 | −0.98 | +2.18 |
+| 13 | a6, c5 | c8d7 | +3.17 | −1.90 | −0.51 | +1.06 |
+| 14 | a4, Qxc4 | a6a7 | +1.27 | −3.82 | −4.02 | +0.01 |
+| 19 | Nc6, Qd5 | b7c8 | +5.77 | −0.11 | −0.78 | +5.03 |
+| 25 | Nxf4, Rc8 | d2b1 | +1.99 | −1.45 | −0.49 | +0.01 |
+| 27 | Rc8, c5 | c1b1 | +1.35 | −0.49 | −0.69 | +0.31 |
+| 30 | Nb3, e3 | c1b1 | +0.47 | −0.95 | −0.57 | +0.53 |
+| 36 | Nxc5, Qxc5 | g2g1 | +0.42 | −0.30 | −0.40 | +0.23 |
+
+At 25 the knight on d2 blocks Qxf4. After ...Nxf4 the only recapture doubles pawns. Delaying with ...Rc8 lets Nb3 both open the diagonal and prepare Qxf4 (91% after ...Nxf4). Later Nb3 guards the pawn between the queens and frees the rook's file. At 36 Qxc5 permits ...Qb7+ (66%), uncovering Rc8's attack on the queen. Nxc5 avoids exposing her. [Queen-file tactics](rules/material/queen_file_clearance.py)
+
+```sh
+python policy_probe.py master-00028:14 a4 Qxc4 a6a7 --patch 1 a6
+python policy_probe.py master-00028:25 Nxf4 Rc8 d2b1 --patch 1 d2
+python policy_probe.py master-00028:36 Nxc5 Qxc5 g2g1 --patch 1 g2
+```

@@ -114,3 +114,28 @@ class PolicyRankingTests(unittest.TestCase):
             prioritize_moves(model, [(target, f, None, None, None) for f in examples])
             self.assertAlmostEqual(model.policy["x"], .65 / 3)
             self.assertAlmostEqual(model.policy["y"], .65 / 3 - .15)
+
+    def test_selected_rankings_still_learn_from_other_training_positions(self):
+        from corpus import ranking_locations
+
+        old = ("first", "a", 3)
+        new = ("second", "b", 7)
+        terms = Features({"a": {"attack": 1.}, "b": {"cover": 1.}}, {})
+        previous = Features({"a": {"check": 1.}, "b": {"cover": 1.}}, {})
+        examples = [
+            (Prediction({"a": .1, "b": .9}, [], None), terms, None, None, old),
+            (Prediction({"a": .6, "b": .4}, [], None), terms, None, None, new),
+            (Prediction({"a": .9, "b": .1}, [], None), previous, None, None, ("first", "a", 4)),
+        ]
+        selected, info = ranking_locations(examples, [("a", 4)], ["b"])
+        self.assertEqual(selected, {("first", "a", 4), new})
+        self.assertEqual(info["positions"], 2)
+        self.assertEqual(ranking_locations(examples[::-1], [("a", 4)], ["b"])[1], info)
+        with self.assertRaises(ValueError):
+            ranking_locations(examples, [("a", 9)], [])
+        with self.assertRaises(ValueError):
+            ranking_locations(examples, [], ["other"])
+        model = Readout()
+        fit_queue_policy(model, examples, 20, rank_locations={new})
+        self.assertEqual(model.predict(["a", "b"], terms).best_move, "a")
+        self.assertGreater(model.policy["check"], 0.)

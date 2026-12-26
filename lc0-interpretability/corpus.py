@@ -287,6 +287,22 @@ def repetition_controls(db, queue, weights):
     return controls, {"positions": len(controls), "sha256": fingerprint.hexdigest()}
 
 
+def ranking_locations(queue, locators, games):
+    """Select training rows for the final ranking pass, including paired controls."""
+    requested, games = set(locators), set(games)
+    available = {location for *_, location in queue}
+    missing = requested - {(name, ply) for _, name, ply in available}
+    absent = games - {name for _, name, _ in available}
+    if missing or absent:
+        labels = sorted(absent | {f"{name}:{ply}" for name, ply in missing})
+        raise ValueError(f"Not in training data: {', '.join(labels)}")
+    selected = {(game, name, ply) for game, name, ply in available
+                if name in games or (name, ply) in requested}
+    keys = [f"{game}/{ply}\n" for game, _, ply in sorted(selected)]
+    return selected, {"positions": len(selected), "games": sorted(games),
+                      "sha256": digest("".join(keys).encode())}
+
+
 def save_model(path, data):
     with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
         tmp = Path(file.name)
@@ -348,6 +364,10 @@ def main():
     fit.add_argument("--epochs", type=positive_int, default=20)
     fit.add_argument("--prioritize-moves", action="store_true",
                      help="correct clear policy ranking errors after fitting the readout")
+    fit.add_argument("--rank-file", type=locator_file, metavar="PATH",
+                     help="limit move ranking to these training positions and any --rank-game entries")
+    fit.add_argument("--rank-game", action="append", metavar="DATASET_ID",
+                     help="include all training positions from this game in move ranking (repeatable)")
     fit.add_argument("--repetition-controls", action="store_true",
                      help="also fit the move policy of repeated training boards with history cleared")
     fit.add_argument("--weights", type=Path, help="checkpoint for --repetition-controls")
@@ -359,6 +379,8 @@ def main():
     if args.command != "collect" and not args.db.is_file():
         parser.error("collect positions into the database first")
     weights = None
+    if args.command == "fit" and (args.rank_file or args.rank_game) and not args.prioritize_moves:
+        parser.error("--rank-file and --rank-game require --prioritize-moves")
     if args.command == "fit" and args.repetition_controls:
         if not args.prioritize_moves:
             parser.error("--repetition-controls requires --prioritize-moves")
@@ -394,16 +416,23 @@ def main():
             # Ranking already needs the full queue in memory. Reuse it across
             # epochs while keeping ordinary corpus fits streaming.
             queue = list(examples(db, "train", version)) if args.prioritize_moves else None
+            rank_locations = None
+            snapshot = training_snapshot(db, version)
+            if args.rank_file or args.rank_game:
+                try:
+                    rank_locations, snapshot["ranking"] = ranking_locations(
+                        queue, args.rank_file or (), args.rank_game or ())
+                except ValueError as error:
+                    parser.error(str(error))
             for epoch in range(args.epochs):
                 training = queue if queue is not None else examples(db, "train", version)
                 for target, features, _, _, _ in training:
                     model.update(target, features, 0.3 / math.sqrt(1 + epoch), policy=queue is None)
-            snapshot = training_snapshot(db, version)
             if args.repetition_controls:
                 controls, snapshot["repetition_controls"] = repetition_controls(db, queue, weights)
                 queue.extend(controls)
             if queue is not None:
-                fit_queue_policy(model, queue, args.epochs)
+                fit_queue_policy(model, queue, args.epochs, rank_locations=rank_locations)
             save_model(args.model, dict(schema=1, teacher=json.loads(identity), rules=version,
                                         epochs=args.epochs, prioritize_moves=args.prioritize_moves,
                                         training=snapshot,

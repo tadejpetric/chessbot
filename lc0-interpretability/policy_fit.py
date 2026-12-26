@@ -23,7 +23,7 @@ def feature_table(rows, names):
     return sparse.csr_matrix((values, indices, starts), shape=(len(starts) - 1, len(names)), dtype=float)
 
 
-def fit_queue_policy(model, examples, epochs):
+def fit_queue_policy(model, examples, epochs, *, rank_locations=None):
     """Fit the entire legal policy before asking for particular first choices."""
     moves, priors, starts = [], [], []
     for target, features, *_ in examples:
@@ -54,20 +54,25 @@ def fit_queue_policy(model, examples, epochs):
     model.policy = dict(zip(names, result.x.tolist(), strict=True))
     # With many common activity terms, allow a smaller logit lead and
     # charge more for changes that would affect many unrelated positions.
-    prioritize_moves(model, examples, margin=.015, reuse_power=1.5)
+    prioritize_moves(model, examples, margin=.015, reuse_power=1.5, rank_locations=rank_locations)
 
 
-def prioritize_moves(model, training_examples, *, margin=.15, reuse_power=1.):
+def prioritize_moves(model, training_examples, *, margin=.15, reuse_power=1., rank_locations=None):
     """Leave a good ordering alone. Otherwise prefer the exact T1 move."""
     counts = Counter()
     comparisons = []
     needs_fit = False
-    for target, features, *_ in training_examples:
+    for target, features, _, _, location in training_examples:
+        # Count reuse across the entire training set. Limiting the ranking
+        # constraints should not make a widely shared rule cheap to change.
+        for move in target.policy:
+            counts.update(features.moves.get(move, {}).keys())
+        if rank_locations is not None and location not in rank_locations:
+            continue
         peak = max(target.policy.values())
         good, others = [], []
         for move in sorted(target.policy, key=target.policy.get, reverse=True):
             terms = features.moves.get(move, {})
-            counts.update(terms.keys())
             group = good if peak - target.policy[move] <= .03 else others
             group.append(terms)
         scores = sorted(map(model.policy_score, good + others), reverse=True)
