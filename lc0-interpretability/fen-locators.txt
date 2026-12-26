@@ -19,3 +19,18 @@ master-00033:10 c6b8
 # Move the bishop along its diagonal or block the same diagonal with a pawn.
 master-00033:37 c3d4
 master-00033:37 d5d4
+# Remove the pawn chase or block the checking fork.
+master-00034:5 c2c4
+master-00034:8 g1f3
+master-00034:8 f8c5
+master-00034:8 g3g2
+master-00034:17 c4c2
+# Change the edge expansion, the queen support, or the rook's escape route.
+master-00034:25 b4b3
+master-00034:26 a1b1
+master-00034:29 c8d8
+master-00034:33 g6e7
+# Leave the knight fork uncovered, remove its counterattack or attack the covering rook.
+master-00034:52 h6h5
+master-00034:53 e2c2
+master-00034:75 g3g4

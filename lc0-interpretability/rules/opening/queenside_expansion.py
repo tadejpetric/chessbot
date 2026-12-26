@@ -2,8 +2,9 @@
 
 import chess
 
-from ..core import Explanation
-from ..queries import CENTER, double_pawn_advances, moves_by
+from ..core import Context, Explanation
+from ..geometry import exchange_on, material_gain, play
+from ..queries import CENTER, EDGE_FILES, double_pawn_advances, moves_by
 from ..registry import rule
 
 
@@ -106,3 +107,53 @@ def castle_away_from_wing_clash(context):
                     yield Explanation(move, "castles_away_from_queenside_pawn_clash",
                                       ("The king castles away from a queenside clash where the b-pawn can chase a knight.",),
                                       bindings=(("knight", chess.lsb(targets)),), lines=((move, push),))
+
+
+def supported_edge_break(context):
+    """Expand on a contested rook file with enough cover for the exchanges."""
+    board = context.board
+    us = board.turn
+    for end, move in context.query(double_pawn_advances).items():
+        if not chess.BB_SQUARES[end] & EDGE_FILES:
+            continue
+        adjacent = end + (1 if chess.square_file(end) == 0 else -1)
+        if board.piece_at(adjacent) != chess.Piece(chess.PAWN, us):
+            continue
+        child = context.child(move)
+        file = chess.BB_FILES[chess.square_file(end)]
+        cover = child.attackers_mask(us, end)
+        if not (cover & file & board.rooks and cover & board.queens & chess.BB_DIAG_ATTACKS[end][0]):
+            continue
+        if exchange_on(child, end)[0]:
+            continue
+        for take in child.generate_legal_captures(from_mask=child.rooks & file, to_mask=chess.BB_SQUARES[end]):
+            after = play(child, take)
+            for back in after.generate_legal_captures(from_mask=after.rooks & file, to_mask=chess.BB_SQUARES[end]):
+                cost, replies = exchange_on(play(after, back), end)
+                if material_gain(after, back) - cost > material_gain(child, take):
+                    yield move, take, back, *replies
+
+
+@rule(when=double_pawn_advances)
+def rook_and_queen_cover_edge_push(context):
+    for line in supported_edge_break(context):
+        yield Explanation(line[0], "rook_and_queen_cover_edge_expansion_on_contested_file",
+                          ("The edge pawn joins its neighbor abreast. Both rook and queen"
+                           " cover it, so taking it with the opposing rook loses material.",),
+                          lines=(line,))
+
+
+@rule(moves=moves_by(chess.PAWN, capture=True))
+def choose_recapture_preserving_rook_file(context, moves):
+    for outside in moves:
+        if not chess.BB_SQUARES[outside.from_square] & EDGE_FILES:
+            continue
+        for inside in moves:
+            if inside == outside or inside.to_square != outside.to_square:
+                continue
+            for line in supported_edge_break(Context(context.child(outside))):
+                if chess.square_file(line[0].to_square) == chess.square_file(outside.from_square):
+                    yield Explanation(inside, "inside_pawn_recaptures_avoiding_opposing_rook_pawn_expansion",
+                                      ("Both pawns can recapture. Moving the outer pawn opens a rook file"
+                                       " where the opposing pawn pair can advance under rook and queen cover.",),
+                                      lines=((inside,), (outside, *line)))

@@ -203,3 +203,48 @@ def knight_eliminates_fork_of_queen(context, moves):
                               ("A knight takes its attacker, also removing the threat to the queen."
                                " Further captures on that square cost at most the knight.",),
                               lines=((move, *line),))
+
+
+def knight_limits_rook(child, rook):
+    """Test safe central knight attacks that leave the rook no safe rank move."""
+    mask = chess.BB_SQUARES[rook]
+    rank = chess.BB_RANKS[chess.square_rank(rook)]
+    for jump in child.generate_legal_moves(from_mask=child.knights, to_mask=CENTER & chess.BB_KNIGHT_ATTACKS[rook]):
+        if child.is_capture(jump):
+            continue
+        chased = play(child, jump)
+        if chased.is_pinned(child.turn, jump.to_square) or exchange_on(chased, jump.to_square)[0]:
+            continue
+        if not any(chased.generate_legal_moves(from_mask=mask)):
+            continue
+        for slide in chased.generate_legal_moves(from_mask=mask, to_mask=rank):
+            if exchange_on(play(chased, slide), slide.to_square)[0] <= material_gain(chased, slide):
+                break
+        else:
+            yield jump
+
+
+@rule(moves=moves_by(chess.PAWN, target=chess.BISHOP))
+def pawn_capture_spares_rook_tempo(context, moves):
+    board = context.board
+    for move in moves:
+        end = move.to_square
+        if exchange_on(context.child(move), end)[0]:
+            continue
+        for take in board.generate_legal_captures(from_mask=board.rooks, to_mask=chess.BB_SQUARES[end]):
+            for jump in knight_limits_rook(context.child(take), end):
+                yield Explanation(move, "pawn_captures_bishop_avoiding_knight_tempo_on_restricted_rook",
+                                  ("A rook capture lets a knight centralize with tempo. The rook"
+                                   " would have no safe move along its rank. The pawn can take instead.",),
+                                  lines=((move,), (take, jump)))
+
+
+@rule(moves=moves_by(chess.KNIGHT, capture=False, to_mask=CENTER))
+def knight_chases_restricted_rook(context, moves):
+    board = context.board
+    for rook in board.pieces(chess.ROOK, not board.turn):
+        for move in knight_limits_rook(board, rook):
+            yield Explanation(move, "knight_centralizes_against_rook_with_no_safe_sideways_move",
+                              ("The knight attacks the rook from a safe central square."
+                               " The rook cannot shift sideways without a local loss.",),
+                              lines=((move,),), bindings=(("rook", rook),))

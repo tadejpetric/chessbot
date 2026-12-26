@@ -3,6 +3,7 @@
 import chess
 
 from ..core import Explanation
+from ..geometry import exchange_on, play
 from ..queries import CENTER, moves_by
 from ..registry import rule
 
@@ -258,3 +259,81 @@ def prepare_queen_bishop_beside_blocking_knight(context):
                           ("With the inner diagonal blocked by a knight, the b-pawn frees the bishop"
                            " to attack the locked e-pawn. The knight protects the b-pawn.",),
                           bindings=(("bishop", bishop), ("pawn", pawn)), lines=((move,),))
+
+
+def central_post_allows_pawn_chase(context, start):
+    for jump in context.query(moves_by(chess.KNIGHT, to_mask=CENTER, capture=False)):
+        if jump.from_square != start:
+            continue
+        child = context.child(jump)
+        entries = chess.BB_PAWN_ATTACKS[not child.turn][jump.to_square]
+        for chase in child.generate_legal_moves(from_mask=child.pawns, to_mask=entries):
+            if not child.is_capture(chase) and not exchange_on(play(child, chase), chase.to_square)[0]:
+                yield jump, chase
+
+
+def return_to_pawn_defense(child, knight, pawn):
+    posts = chess.BB_KNIGHT_ATTACKS[pawn]
+    for develop in child.generate_legal_moves(from_mask=child.knights & chess.BB_BACKRANKS, to_mask=posts):
+        after = play(child, develop)
+        if child.is_capture(develop) or exchange_on(after, develop.to_square)[0]:
+            continue
+        for guard in after.generate_legal_moves(from_mask=chess.BB_SQUARES[knight], to_mask=posts):
+            if not after.is_capture(guard) and not exchange_on(play(after, guard), guard.to_square)[0]:
+                yield develop, guard
+
+
+@rule(when=locked_king_pawns)
+def reroute_under_pawn_pressure(context):
+    board = context.board
+    us = board.turn
+    pawn = chess.E4 if us else chess.E5
+    for move in context.query(moves_by(chess.KNIGHT, capture=False, to_mask=~CENTER)):
+        if not board.attackers_mask(not us, move.from_square) & board.pawns:
+            continue
+        child = context.child(move)
+        if exchange_on(child, move.to_square)[0]:
+            continue
+        for alternative in central_post_allows_pawn_chase(context, move.from_square):
+            for defense in return_to_pawn_defense(child, move.to_square, pawn):
+                yield Explanation(move, "chased_knight_reroutes_to_defend_locked_pawn",
+                                  ("A central jump invites another pawn chase. This route lets the knight"
+                                   " defend the locked e-pawn against a developing knight.",),
+                                  lines=((move, *defense), alternative))
+
+
+@rule(when=locked_king_pawns)
+def bishop_develops_beyond_pawn_chain(context):
+    board = context.board
+    us = board.turn
+    pawn = chess.E4 if us else chess.E5
+    enemy_home = chess.BB_RANK_7 if us else chess.BB_RANK_2
+    for move in context.query(moves_by(chess.BISHOP, from_mask=chess.BB_BACKRANKS, capture=False)):
+        end = move.to_square
+        child = context.child(move)
+        if not child.attacks_mask(end) & enemy_home & board.pieces_mask(chess.PAWN, not us):
+            continue
+        support = chess.BB_PAWN_ATTACKS[not us][pawn] & chess.BB_PAWN_ATTACKS[not us][end]
+        support &= chess.between(move.from_square, end)
+        if not support or exchange_on(child, end)[0]:
+            continue
+        square = chess.lsb(support)
+        if board.piece_at(square - (8 if us else -8)) == chess.Piece(chess.PAWN, us):
+            yield Explanation(move, "bishop_develops_beyond_future_support_of_locked_pawn",
+                              ("The bishop attacks a home pawn before the pawn that could"
+                               " support both it and the locked e-pawn closes the diagonal.",),
+                              bindings=(("support", chess.lsb(support)),))
+
+
+@rule(when=locked_king_pawns)
+def reinforce_bishop_and_center(context):
+    board = context.board
+    us = board.turn
+    locked = chess.BB_E4 if us else chess.BB_E5
+    for move in context.query(moves_by(chess.PAWN, capture=False, from_mask=chess.BB_FILE_D)):
+        targets = chess.BB_PAWN_ATTACKS[us][move.to_square]
+        bishops = targets & board.pieces_mask(chess.BISHOP, us)
+        if targets & locked and bishops and not context.captures_on_landing(move):
+            yield Explanation(move, "pawn_supports_bishop_and_locked_king_pawn_together",
+                              ("A short pawn advance supports both the developed bishop and the locked e-pawn.",),
+                              bindings=(("bishop", chess.lsb(bishops)),))

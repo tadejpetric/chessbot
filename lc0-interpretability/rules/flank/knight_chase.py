@@ -157,3 +157,30 @@ def bishop_recaptures_preserving_g_pawn(context, moves):
                                   ("Capturing with the bishop attacks a knight while leaving"
                                    " the g-pawn in place to protect the bishop.",),
                                   bindings=(("knight", chess.lsb(targets)),), lines=((move,), (take,)))
+
+
+@rule(moves=moves_by(chess.PAWN, capture=False, from_mask=EDGE_FILES))
+def double_push_against_knight(context, moves):
+    board = context.board
+    us = board.turn
+    # When a bishop already bears on the king's shelter T1 favors
+    # development against that bishop over starting a new flank chase.
+    shelter = chess.BB_KING_ATTACKS[board.king(us)] & board.pieces_mask(chess.PAWN, us)
+    if any(board.attackers_mask(not us, pawn) & board.bishops for pawn in chess.scan_forward(shelter)):
+        return
+    for move in moves:
+        end = move.to_square
+        if abs(end - move.from_square) != 16:
+            continue
+        step = end + (8 if us else -8)
+        if board.piece_at(step):
+            continue
+        chased = chess.BB_PAWN_ATTACKS[us][step] & board.pieces_mask(chess.KNIGHT, not us)
+        child = context.child(move)
+        for take in child.generate_legal_captures(from_mask=chased, to_mask=chess.BB_SQUARES[end]):
+            after = play(child, take)
+            for back in after.generate_legal_captures(from_mask=after.pawns, to_mask=chess.BB_SQUARES[end]):
+                yield Explanation(move, "pawn_supported_edge_push_threatens_to_chase_knight",
+                                  ("The pawn can advance again to attack the knight."
+                                   " Taking the pawn now lets the neighboring pawn take the knight.",),
+                                  lines=((move, take, back),))

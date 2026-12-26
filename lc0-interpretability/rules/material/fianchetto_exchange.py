@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Context, Explanation
-from ..geometry import play
+from ..geometry import exchange_on, play
 from ..queries import CENTER, in_check, moves_by
 from ..registry import rule
 
@@ -174,3 +174,83 @@ def knight_returns_for_bishop_exchange(context, moves):
                                       ("The knight attacks its pursuer. If the other bishop takes it,"
                                        " the fianchetto bishop can recapture safely in the center.",),
                                       lines=((move, take, back),))
+
+
+def backed_challenges(board, bishop, queen):
+    """Can this bishop invite an exchange at the edge of the king's shelter?"""
+    them = not board.turn
+    targets = board.pieces_mask(chess.BISHOP, them) & chess.BB_KING_ATTACKS[board.king(them)]
+    if not targets:
+        return
+    edges = chess.BB_FILE_A | chess.BB_FILE_H
+    for offer in board.generate_legal_moves(from_mask=chess.BB_SQUARES[bishop], to_mask=edges & ~board.occupied):
+        end = offer.to_square
+        if chess.between(queen, end) & board.occupied != chess.BB_SQUARES[bishop]:
+            continue
+        child = play(board, offer)
+        for take in child.generate_legal_captures(from_mask=targets, to_mask=chess.BB_SQUARES[end]):
+            after = play(child, take)
+            back = chess.Move(queen, end)
+            if after.is_legal(back) and not exchange_on(play(after, back), end)[0]:
+                yield offer, take, back
+
+
+@rule(moves=moves_by(chess.QUEEN, capture=False, check=False))
+def align_behind_challenging_bishop(context, moves):
+    board = context.board
+    us = board.turn
+    shelter = chess.BB_KING_ATTACKS[board.king(not us)]
+    if not (board.pieces_mask(chess.BISHOP, not us) & shelter and board.pieces_mask(chess.BISHOP, us)):
+        return
+    for move in moves:
+        end = move.to_square
+        child = context.child(move)
+        diagonal = child.attacks_mask(end) & chess.BB_DIAG_ATTACKS[end][0]
+        for bishop in chess.scan_forward(diagonal & board.pieces_mask(chess.BISHOP, us)):
+            if exchange_on(child, end)[0]:
+                continue
+            # This tests a threat. Keep the hypothetical pass out of the replay.
+            ready = play(child, chess.Move.null())
+            for offer, take, _ in backed_challenges(ready, bishop, end):
+                yield Explanation(move, "queen_lines_up_for_bishop_exchange_beside_king",
+                                  ("From behind the bishop the queen can retake on the edge"
+                                   " if the opposing king's bishop accepts the exchange.",),
+                                  lines=((move,),), bindings=(("bishop", bishop), ("entry", offer.to_square),
+                                                              ("defender", take.from_square)))
+
+
+@rule(moves=moves_by(chess.BISHOP, capture=False, to_mask=chess.BB_FILE_A | chess.BB_FILE_H))
+def offer_exchange_under_queen_cover(context, moves):
+    board = context.board
+    us = board.turn
+    for bishop in {move.from_square for move in moves}:
+        for queen in chess.scan_forward(board.attackers_mask(us, bishop) & board.queens):
+            for line in backed_challenges(board, bishop, queen):
+                yield Explanation(line[0], "bishop_challenges_king_defender_with_safe_queen_recapture",
+                                  ("The bishop challenges the king's defender. A bishop capture"
+                                   " lets the queen enter on the same diagonal.",), lines=(line,))
+
+
+@rule(moves=moves_by(chess.PAWN, capture=False))
+def guard_entry_on_battery_diagonal(context, moves):
+    board = context.board
+    us = board.turn
+    if not board.pieces_mask(chess.BISHOP, us) & chess.BB_KING_ATTACKS[board.king(us)]:
+        return
+    for bishop in board.pieces(chess.BISHOP, not us):
+        for queen in chess.scan_forward(board.attackers_mask(not us, bishop) & board.queens):
+            entries = board.attacks_mask(bishop) & ~board.occupied & chess.BB_DIAG_ATTACKS[queen][0]
+            for move in moves:
+                guarded = chess.BB_PAWN_ATTACKS[us][move.to_square] & entries
+                if not guarded:
+                    continue
+                child = context.child(move)
+                if not next(backed_challenges(child, bishop, queen), None):
+                    continue
+                for jump in child.generate_legal_moves(from_mask=child.knights, to_mask=guarded):
+                    back = chess.Move(move.to_square, jump.to_square)
+                    if play(child, jump).is_legal(back):
+                        yield Explanation(move, "pawn_covers_knight_entry_on_queen_bishop_diagonal",
+                                          ("The queen backs a bishop challenge beside the king."
+                                           " The pawn can take a knight joining that diagonal.",),
+                                          lines=((move, jump, back),))

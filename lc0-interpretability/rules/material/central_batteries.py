@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import mating_checks, play
+from ..geometry import exchange_on, mating_checks, play
 from ..queries import CENTER, in_check, moves_by
 from ..registry import rule
 
@@ -167,3 +167,66 @@ def queen_exchange_in_front_of_rook(context, moves):
                 yield Explanation(move, "trade_queens_with_central_rook_recapture",
                                   ("The queen trade draws the opposing rook out of the center.",),
                                   lines=((move, back),))
+
+
+def queen_trade_vacates_rook_file(board, check, pawn):
+    """The queen checks on the rook's line to a pawn defended by a queen."""
+    us = board.turn
+    file = chess.BB_FILES[chess.square_file(pawn)]
+    rooks = board.attackers_mask(us, pawn) & board.rooks & file
+    guards = board.attackers_mask(not us, pawn) & board.queens
+    if not rooks or not guards or not chess.between(chess.lsb(rooks), pawn) & chess.BB_SQUARES[check.to_square]:
+        return
+    checked = play(board, check)
+    if not checked.attacks_mask(check.to_square) & chess.BB_SQUARES[pawn]:
+        return
+    for block in checked.generate_legal_moves(from_mask=guards, to_mask=~checked.occupied):
+        after = play(checked, block)
+        trade = chess.Move(check.to_square, block.to_square)
+        if not after.is_legal(trade) or not after.gives_check(trade):
+            continue
+        traded = play(after, trade)
+        for back in traded.generate_legal_captures(from_mask=traded.kings, to_mask=chess.BB_SQUARES[trade.to_square]):
+            ready = play(traded, back)
+            for take in ready.generate_legal_captures(from_mask=rooks, to_mask=chess.BB_SQUARES[pawn]):
+                if not exchange_on(play(ready, take), pawn)[0]:
+                    yield check, block, trade, back, take
+
+
+@rule(moves=moves_by(chess.QUEEN, capture=False, check=True))
+def check_in_front_of_rook(context, moves):
+    board = context.board
+    for check in moves:
+        end = check.to_square
+        file = chess.BB_FILES[chess.square_file(end)]
+        pawns = context.child(check).attacks_mask(end) & file & board.pieces_mask(chess.PAWN, not board.turn)
+        for pawn in chess.scan_forward(pawns):
+            for line in queen_trade_vacates_rook_file(board, check, pawn):
+                yield Explanation(check, "queen_check_allows_rook_to_recover_pawn_after_queen_trade",
+                                  ("The queen checks on the file where the rook attacks a pawn."
+                                   " A block by the defending queen lets us swap queens and take the pawn.",),
+                                  lines=(line,))
+
+
+@rule(moves=moves_by(chess.PAWN, capture=False, from_mask=CENTER))
+def push_before_queen_check(context, moves):
+    board = context.board
+    us = board.turn
+    if not board.pieces_mask(chess.ROOK, us) or not board.pieces_mask(chess.QUEEN, not us):
+        return
+    for move in moves:
+        start, end = move.from_square, move.to_square
+        support = board.attackers_mask(us, start)
+        if not (support & board.queens and support & board.rooks):
+            continue
+        for take in context.captures_on_landing(move):
+            if board.piece_type_at(take.from_square) != chess.PAWN:
+                continue
+            after = play(context.child(move), take)
+            for check in after.generate_legal_moves(from_mask=after.queens, to_mask=chess.BB_SQUARES[start]):
+                if after.gives_check(check):
+                    for line in queen_trade_vacates_rook_file(after, check, end):
+                        yield Explanation(move, "center_push_frees_queen_check_with_rook_recovery",
+                                          ("The push frees the checking square. After a pawn capture"
+                                           " a queen check and trade can leave the rook to recover the pawn.",),
+                                          lines=((move, take, *line),))

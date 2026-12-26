@@ -151,3 +151,15 @@ class PolicyRankingTests(unittest.TestCase):
         fit_queue_policy(model, examples, 20, rank_locations={new})
         self.assertEqual(model.predict(["a", "b"], terms).best_move, "a")
         self.assertGreater(model.policy["check"], 0.)
+
+    def test_only_reviewed_positions_require_the_exact_move_in_a_near_tie(self):
+        target = Prediction({"first": .41, "second": .39, "other": .2}, [], None)
+        first = Features({"first": {"pin": 1.}, "second": {"develop": 1.}}, {})
+        second = Features({"first": {"develop": 1.}, "second": {"pin": 1.}}, {})
+        examples = [(target, first, None, None, "reviewed"), (target, second, None, None, "new")]
+        for reviewed in (set(), {"reviewed"}):
+            with self.subTest(reviewed=reviewed):
+                model = Readout(policy={"pin": 1., "develop": 2.})
+                prioritize_moves(model, examples, rank_locations={"reviewed", "new"}, exact_locations=reviewed)
+                self.assertEqual(model.predict(target.policy, first).best_move, "first" if reviewed else "second")
+                self.assertEqual(model.predict(target.policy, second).best_move, "second" if reviewed else "first")

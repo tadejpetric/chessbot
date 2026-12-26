@@ -23,7 +23,7 @@ def feature_table(rows, names):
     return sparse.csr_matrix((values, indices, starts), shape=(len(starts) - 1, len(names)), dtype=float)
 
 
-def fit_queue_policy(model, examples, epochs, *, rank_locations=None):
+def fit_queue_policy(model, examples, epochs, *, rank_locations=None, exact_locations=()):
     """Fit the entire legal policy before asking for particular first choices."""
     moves, priors, starts = [], [], []
     for target, features, *_ in examples:
@@ -55,12 +55,12 @@ def fit_queue_policy(model, examples, epochs, *, rank_locations=None):
     # With many common activity terms, allow a smaller logit lead and
     # charge more for changes that would affect many unrelated positions.
     prioritize_moves(model, examples, margin=.015, reuse_power=1.5, rank_locations=rank_locations,
-                     policy_rows=(table, board, target))
+                     exact_locations=exact_locations, policy_rows=(table, board, target))
 
 
 def prioritize_moves(model, training_examples, *, margin=.15, reuse_power=1., rank_locations=None,
-                     policy_rows=None):
-    """Leave a good ordering alone. Otherwise prefer the exact T1 move."""
+                     exact_locations=(), policy_rows=None):
+    """Keep the teacher choice on reviewed strategies and allow close alternatives elsewhere."""
     counts = Counter()
     comparisons = []
     needs_fit = False
@@ -72,10 +72,13 @@ def prioritize_moves(model, training_examples, *, margin=.15, reuse_power=1., ra
         if rank_locations is not None and location not in rank_locations:
             continue
         peak = max(target.policy.values())
+        # Reviewed strategy tests depend on the specific move. Keep the
+        # tolerance for ordinary examples, including the rest of the game.
+        tolerance = 0. if location in exact_locations else .03
         good, others = [], []
         for move in sorted(target.policy, key=target.policy.get, reverse=True):
             terms = features.moves.get(move, {})
-            group = good if peak - target.policy[move] <= .03 else others
+            group = good if peak - target.policy[move] <= tolerance else others
             group.append(terms)
         scores = sorted(map(model.policy_score, good + others), reverse=True)
         if len(scores) < 2:

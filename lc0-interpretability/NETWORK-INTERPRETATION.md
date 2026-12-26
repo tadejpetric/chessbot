@@ -820,3 +820,21 @@ python policy_probe.py master-00033:10 Nf3 Nc3 c6b8 --patch 1 c6
 python policy_probe.py master-00033:25 Na5 Bg4 c4e2 --patch 1 c4
 python policy_probe.py master-00033:37 Nfd3+ Ned3+ d5d4 --patch 2 d4
 ```
+
+### Carlsen–Flaata, 5–75. Forks, pawn cover and back-rank pins
+
+At 5 T1 answers ...Nd4 with c3 (83%). Advancing that pawn to c4 changes ...Nce7 versus ...Nd4 from +4.74 to −3.74. Swapping the c2 state after block 1 gives −0.54 and +3.46. After [Nce7 Nf3](rules/opening/closed_center.py), T1 plays ...Ng6 (68%) to cover e5. At 8 h4 threatens h5. Returning g3 to g2 removes the pawn recapture after ...Nxh4, reversing h4 versus Nc3 from +1.89 to −1.27. Developing the bishop to c5 also flips that margin to −0.53.
+
+At 17 T1 declines ...Bxb4. It chooses [Qa4+](rules/material/checking_forks.py) (89%) after the capture, with Qxb4 safe after all eight evasions. Returning c4 to c2 blocks the queen. The ...Bb6 lead over ...Bxb4 changes from +3.86 to −2.22, and swapping the c2 state after block 1 gives −4.29 and +4.37. Moving Qd1 to d2 instead gives −3.67.
+
+At 25 moving b4 back to b3 reverses ...cxb6 versus ...axb6 from +0.24 to −3.04. After ...axb6 White can [expand on the open rook file](rules/opening/queenside_expansion.py). T1 answers a4 Rxa4 with Rxa4 (92%) and then ...Bxa4 with Qxa4 (96%). Moving Ra1 to b1 changes a4 versus Nc3 from +0.28 to −3.66 (a1 swaps −0.91 and +1.04). At 27 ...Qc8 backs ...Bh3, and after Bxh3 T1 chooses ...Qxh3 (92%). At 29 returning Qc8 to d8 reverses ...Bh3 versus ...Bg4 from +0.82 to −3.39. At 33 T1 prefers ...gxf6 over ...Rxf6 by +0.19. Moving Ng6 to e7 opens the sixth rank (−1.66). After ...Rxf6 Ne4 it now favors ...Rh6 or ...Rg6 instead of retreating along the f-file.
+
+At 46 gxh4 allows ...Nf4+ (94%) followed by ...Nxe2. Moving Ng6 to e7 changes Kg1 versus gxh4 from +1.20 to −2.14 (g6 swaps −2.00 and +0.33). At 52 Ng5 forks queen and rook. Moving Rf7 to d7 changes Ng5 versus Rab1 from +2.51 to −2.03 (f7 swaps −1.46 and +2.63). At 53 ...Nf4 threatens the other queen. After Nxh3 T1 follows ...Nxe2+ Rxe2 Rxh3. Moving Qe2 to c2 flips ...Nf4 versus ...Qf5 from +1.30 to −6.25. On gxf4 T1 chooses ...Rg6 (57%), pinning the knight to its king.
+
+At 60 T1 follows [d6 cxd6 Qd5+ Qf7 Qxf7+ Kxf7 Rxd6](rules/material/central_batteries.py). At 72 Rxf8+ forces ...Qxf8. T1 then plays [Rd8](rules/material/back_rank_pin.py) (91%), attacking the pinned queen with a second rook. At 75 ...Rf5 allows ...Rxf8 after Rxf8+. Moving g3 to g4 puts that rook under pawn attack and changes ...Rf5 versus ...Qxd8 from +2.10 to −0.43. These lines test legal consequences of T1's choices. The state swaps isolate sensitivity to individual squares.
+
+```sh
+python policy_probe.py master-00034:17 Bb6 Bxb4 c4c2 --patch 1 c2
+python policy_probe.py master-00034:26 a4 Nc3 a1b1 --patch 1 a1
+python policy_probe.py master-00034:52 Ng5 Rab1 f7d7 --patch 1 f7
+```

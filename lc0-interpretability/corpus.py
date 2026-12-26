@@ -385,7 +385,7 @@ def main():
     fit.add_argument("--prioritize-moves", action="store_true",
                      help="correct clear policy ranking errors after fitting the readout")
     fit.add_argument("--rank-file", type=locator_file, metavar="PATH",
-                     help="limit move ranking to these training positions and any --rank-game entries")
+                     help="target exact T1 choices here and include any --rank-game entries in ranking")
     fit.add_argument("--rank-game", action="append", metavar="DATASET_ID",
                      help="include all training positions from this game in move ranking (repeatable)")
     fit.add_argument("--repetition-controls", action="store_true",
@@ -439,11 +439,15 @@ def main():
             # epochs while keeping ordinary corpus fits streaming.
             queue = list(examples(db, "train", version)) if args.prioritize_moves else None
             rank_locations = None
+            exact_locations = set()
             snapshot = training_snapshot(db, version)
             if args.rank_file or args.rank_game:
                 try:
                     rank_locations, snapshot["ranking"] = ranking_locations(
                         queue, args.rank_file or (), args.rank_game or ())
+                    if args.rank_file:
+                        exact_locations, info = ranking_locations(queue, args.rank_file, ())
+                        snapshot["ranking"]["exact"] = info
                 except ValueError as error:
                     parser.error(str(error))
             for epoch in range(args.epochs):
@@ -474,7 +478,8 @@ def main():
                     snapshot["repetition_controls"] = info
                 queue.extend(controls)
             if queue is not None:
-                fit_queue_policy(model, queue, args.epochs, rank_locations=rank_locations)
+                fit_queue_policy(model, queue, args.epochs, rank_locations=rank_locations,
+                                 exact_locations=exact_locations)
             save_model(args.model, dict(schema=1, teacher=json.loads(identity), rules=version,
                                         epochs=args.epochs, prioritize_moves=args.prioritize_moves,
                                         training=snapshot,

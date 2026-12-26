@@ -46,3 +46,32 @@ class QueueCase(unittest.TestCase):
                 self.assertEqual(prediction.best_move, expected)
             if played:
                 board.push_uci(played)
+
+    def assertWitness(self, board, candidate, feature, line, control=None):
+        """Check that the feature actually supplies the expected legal continuation."""
+        from rules.geometry import line_san
+
+        analysis = self.assertFeature(board, candidate, feature, control)
+        witnesses = {line_san(board, steps) for match in analysis.matches
+                     if match.rule == feature and match.move.uci() == candidate for steps in match.lines}
+        self.assertIn(line, witnesses)
+        return witnesses
+
+    def assertChoices(self, examples):
+        """Check overall choices, including edits that should reverse a preference."""
+        model = load_readout(Path(__file__).resolve().parents[1] / "results" / "queue-readout.json")
+        for locator, edits, expected in examples:
+            with self.subTest(locator=locator, edits=edits, expected=expected):
+                board = replay(locator)
+                if edits:
+                    board.clear_stack()
+                    board.ep_square = None
+                    for start, end in edits:
+                        piece = board.remove_piece_at(start)
+                        self.assertIsNotNone(piece)
+                        board.set_piece_at(end, piece)
+                    self.assertTrue(board.is_valid(), board.fen())
+                analysis = analyze(board)
+                moves = (m.uci() for m in analysis.moves)
+                prediction = model.predict(moves, Features.from_analysis(analysis))
+                self.assertEqual(prediction.best_move, board.parse_san(expected).uci())

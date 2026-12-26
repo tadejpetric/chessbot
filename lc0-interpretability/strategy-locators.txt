@@ -346,3 +346,17 @@ master-00029:62
 master-00029:63
 master-00033:10
 master-00033:37
+# Knight rerouting, the queen fork, the edge file, the knight counterattack and the back rank.
+master-00034:5
+master-00034:8
+master-00034:17
+master-00034:25
+master-00034:26
+master-00034:27
+master-00034:29
+master-00034:33
+master-00034:52
+master-00034:53
+master-00034:72
+master-00034:74
+master-00034:75

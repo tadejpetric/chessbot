@@ -120,3 +120,27 @@ def chased_knight_returns_to_back_rank_defense(context, moves):
             yield Explanation(move, "chased_knight_retreats_to_guard_queen_and_bishop",
                               ("The knight leaves the pawn attack while covering the queen and bishop.",),
                               lines=((move,),))
+
+
+@rule(moves=moves_by(chess.KNIGHT, capture=False))
+def fork_before_exchange(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        end = move.to_square
+        targets = chess.BB_KNIGHT_ATTACKS[end] & board.occupied_co[not us]
+        if not (targets & board.queens and targets & board.rooks) or context.captures_on_landing(move):
+            continue
+        child = context.child(move)
+        lines = []
+        for retreat in child.generate_legal_moves(from_mask=targets & board.queens, to_mask=~child.occupied):
+            after = play(child, retreat)
+            for take in after.generate_legal_captures(from_mask=chess.BB_SQUARES[end], to_mask=targets & board.rooks):
+                back = chess.Move(retreat.to_square, take.to_square)
+                if play(after, take).is_legal(back):
+                    lines.append((move, retreat, take, back))
+        if lines:
+            yield Explanation(move, "safe_knight_fork_allows_exchange_after_queen_retreat",
+                              ("The knight attacks a queen and rook without being immediately capturable."
+                               " A queen retreat to defend the rook can still concede the exchange.",),
+                              lines=tuple(lines))
