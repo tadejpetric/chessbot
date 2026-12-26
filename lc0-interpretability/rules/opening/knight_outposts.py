@@ -168,9 +168,6 @@ def knight_returns_from_edge_to_attack_outpost(context):
     own_knights = board.pieces_mask(chess.KNIGHT, color)
     enemy_knights = board.pieces_mask(chess.KNIGHT, not color)
     enemy_pawns = board.pieces_mask(chess.PAWN, not color)
-    central_knights = own_knights & CENTER
-    if not central_knights:
-        return
     for move in board.generate_legal_moves(from_mask=own_knights & edge):
         if board.is_capture(move):
             continue

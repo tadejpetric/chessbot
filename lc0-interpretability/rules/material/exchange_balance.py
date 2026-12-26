@@ -5,6 +5,7 @@ import chess
 from ..activity import move_activity
 from ..core import Explanation
 from ..geometry import exchange_on, material_gain, play
+from ..piece_activity import piece_activity
 from ..registry import rule
 
 
@@ -116,6 +117,8 @@ def exchange_balance(context):
         exposed = dict(losing_exchanges(child, others))
         safe_elsewhere = all(cost <= gain for cost, _ in exposed.values())
         yield from move_activity(board, move, child, safe_landing=balance >= 0, safe_elsewhere=safe_elsewhere)
+        if balance >= 0 and safe_elsewhere:
+            yield from piece_activity(board, move, child)
         if balance < 0:
             if balance == -1:
                 yield Explanation(move, "local_exchange_costs_pawn",

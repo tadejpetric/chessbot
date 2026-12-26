@@ -306,3 +306,49 @@ def king_keeps_pawns_in_reach(context):
                     yield Explanation(move, "king_escapes_knight_check_behind_rook_target",
                                       ("The king escapes check behind a central pawn under rook attack.",),
                                       bindings=(("pawn", pawn),))
+
+
+@rule(moves=moves_by(chess.KNIGHT, capture=False))
+def knight_covers_rook_target(context, moves):
+    board = context.board
+    us = board.turn
+    if board.queens or not board.pieces_mask(chess.ROOK, not us):
+        return
+    pawns = board.pieces_mask(chess.PAWN, us)
+    for move in moves:
+        end = move.to_square
+        covered = chess.BB_KNIGHT_ATTACKS[end] & pawns
+        if not covered or context.captures_on_landing(move):
+            continue
+        child = context.child(move)
+        for pawn in chess.scan_forward(covered & ~board.attacks_mask(move.from_square)):
+            for reply in child.generate_legal_captures(from_mask=child.rooks, to_mask=chess.BB_SQUARES[pawn]):
+                back = chess.Move(end, pawn)
+                if play(child, reply).is_legal(back):
+                    yield Explanation(move, "knight_backs_pawn_against_rook_capture",
+                                      ("A knight adds cover to a pawn and can recapture a rook that takes it.",),
+                                      lines=((move, reply, back),))
+                    if covered.bit_count() >= 2:
+                        yield Explanation(move, "knight_covers_second_pawn_while_defending_against_rook",
+                                          ("The knight simultaneously covers a second pawn.",),
+                                          bindings=(("other", chess.lsb(covered & ~chess.BB_SQUARES[pawn])),))
+
+
+@rule(moves=moves_by(chess.ROOK, capture=False))
+def pin_pawn_against_king(context, moves):
+    board = context.board
+    them = not board.turn
+    king = board.king(them)
+    aligned = board.pieces_mask(chess.PAWN, them) & chess.BB_RANKS[chess.square_rank(king)]
+    for pawn in chess.scan_forward(aligned):
+        if board.is_pinned(them, pawn) or board.attackers_mask(them, pawn) & board.knights:
+            continue
+        for move in moves:
+            if not chess.between(move.to_square, king) & chess.BB_SQUARES[pawn]:
+                continue
+            child = context.child(move)
+            if child.is_pinned(them, pawn) and not context.captures_on_landing(move):
+                yield Explanation(move, "rook_pins_pawn_outside_knight_cover",
+                                  ("The rook attacks a pawn along the king's rank and pins it."
+                                   " No knight yet covers the pawn.",),
+                                  bindings=(("pawn", pawn), ("king", king)))

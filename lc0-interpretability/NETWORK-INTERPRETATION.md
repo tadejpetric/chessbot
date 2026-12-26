@@ -742,3 +742,19 @@ python policy_probe.py master-00028:48 Kf3 Ra6 f4 --patch 1 f4
 python policy_probe.py master-00028:78 f3 Ra4 e4 --patch 1 e4
 python policy_probe.py master-00028:92 a6 Kc4 b7c7 --patch 1 b7
 ```
+
+### Carlsen–Miellet Bensan, 2–98. Attacking a defender
+
+The difference between 2.Nf3 and 2.d4 is +3.13 logits after ...c5. Replacing ...c5 with ...e6 on the current board gives −3.69, the same as the full French history in game 3. The [activity rules](rules/piece_activity.py) separate the uncontested pawn duo from a push onto an attacked square. After ...c5 the knight on f3 could recapture on d4 following d4 cxd4.
+
+[Knight entries](rules/opening/outpost_contest.py) explain the early sequence. The bishop pins the guard of d5. At ply 15, ...b5 threatens ...b4 against both knights. Moving Na3 to b1 changes ...b5 versus ...Be6 from +1.06 to −4.29. If Black later takes the bishop with the queen, T1 follows ...Qxf6 Nd5 Qd8. Moving e5 to e6 covers d5, reversing ...gxf6 versus ...Qxf6 from +0.61 to −1.59. Swapping the e5 state after block 1 gives −0.51 in the original and +1.07 in the edit.
+
+At 62, [Nd4](rules/material/interference.py) cuts the b2 queen off from the g7 bishop. After ...Qxd4 T1 chooses Rxd4 (93%), and after ...Ne5 it chooses Rxg7+ (85%). The black king can unpin the bishop to attack d4. T1's lead for Nd4 over Qxd3 drops from +0.86 to −5.44 when the king is already on h8. The g8 swaps give −5.51 and +1.00. Shifting Rg4 to f4 leaves the queen pin in place, but Qxg7+ now loses the queen. This also reverses ...Kh8 versus ...Re1+ one ply later (+0.86 to −0.94).
+
+In the ending ...Nf7 defends d6 and h6. Moving the attacking rook off the sixth rank at 77 reverses ...Nf7 versus ...Rd8 (+0.77 to −3.23). At 86, providing knight cover for d6 with Ne5 to c4 reverses Ra6 versus Rh7 (+0.97 to −3.46). At 98, Kd3 permits ...Nf2+ Kc3 Nxd1+ Kxb4. Moving the rook away from d1 removes that fork and changes Kd2 versus Kd3 from +1.40 to −0.22. These comparisons support the local relations, without establishing how far T1 projects a line.
+
+```sh
+python policy_probe.py master-00029:17 gxf6 Qxf6 e5e6 --patch 1 e5
+python policy_probe.py master-00029:62 Nd4 Qxd3 g8h8 --patch 1 g8
+python policy_probe.py master-00029:98 Kd2 Kd3 d1a1 --patch 1 d1
+```

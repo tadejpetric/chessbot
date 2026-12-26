@@ -249,19 +249,24 @@ def rook_attacks_queen_with_diagonal_support(context, moves):
         child = context.child(move)
         guards = child.attackers_mask(us, end) & board.queens & chess.BB_DIAG_ATTACKS[end][0]
         shelter = chess.BB_KING_ATTACKS[board.king(not us)] & board.pieces_mask(chess.PAWN, not us)
-        if not guards or not shelter & chess.BB_FILES[chess.square_file(end)]:
+        if not guards:
             continue
         for take in context.captures_on_landing(move):
             if board.piece_type_at(take.from_square) != chess.QUEEN:
-                continue
-            if not any(chess.between(end, pawn) & chess.BB_SQUARES[take.from_square]
-                       for pawn in chess.scan_forward(shelter & chess.BB_FILES[chess.square_file(end)])):
                 continue
             if not child.attacks_mask(end) & chess.BB_SQUARES[take.from_square]:
                 continue
             after = play(child, take)
             for back in after.generate_legal_captures(from_mask=guards, to_mask=chess.BB_SQUARES[end]):
                 if not any(play(after, back).generate_legal_captures(to_mask=chess.BB_SQUARES[end])):
+                    between = any(chess.between(end, pawn) & chess.BB_SQUARES[take.from_square]
+                                  for pawn in chess.scan_forward(shelter & chess.BB_FILES[chess.square_file(end)]))
+                    if not between:
+                        yield Explanation(move, "rook_chases_queen_with_diagonal_queen_recapture",
+                                          ("The rook attacks the queen under diagonal cover from its own queen."
+                                           " An exchange on that square leaves the recapturing queen safe.",),
+                                          lines=((move, take, back),))
+                        continue
                     yield Explanation(move, "rook_attacks_queen_with_safe_diagonal_queen_recapture",
                                       ("The rook attacks the queen in front of a shelter pawn. Its queen backs it diagonally"
                                        " and can recapture safely.",), lines=((move, take, back),))

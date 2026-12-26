@@ -90,3 +90,27 @@ def rook_backs_queen_attack(context, moves):
                 yield Explanation(move, "rook_backs_queen_beside_enemy_king",
                                   ("The rook backs a queen controlling a flight along an open file.",),
                                   bindings=(("queen", queen),))
+
+
+@rule(moves=moves_by(chess.QUEEN, capture=False))
+def queen_pressures_shelter_and_knight_target(context, moves):
+    board = context.board
+    us = board.turn
+    pawns = board.pieces_mask(chess.PAWN, not us)
+    shield = chess.BB_KING_ATTACKS[board.king(not us)] & pawns
+    if not shield or not board.pieces_mask(chess.KNIGHT, us):
+        return
+    for move in moves:
+        end = move.to_square
+        child = context.child(move)
+        pressure = child.attacks_mask(end) & pawns & ~board.attacks_mask(move.from_square)
+        if not (pressure & shield and pressure & ~shield) or context.captures_on_landing(move):
+            continue
+        for other in chess.scan_forward(pressure & ~shield):
+            guards = child.attackers_mask(us, other) & child.knights
+            if guards:
+                yield Explanation(move, "queen_attacks_shelter_and_knight_target",
+                                  ("The queen attacks a pawn beside the king and a second pawn"
+                                   " already in reach of a friendly knight.",),
+                                  bindings=(("shelter", chess.lsb(pressure & shield)),
+                                            ("target", other), ("knight", chess.lsb(guards))))

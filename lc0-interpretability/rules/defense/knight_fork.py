@@ -92,3 +92,20 @@ def second_knight_pressure(context, moves):
                 yield Explanation(move, "knight_chases_bishop_and_joins_king_rook_fork_threat",
                                   ("A second knight aims at the fork square while attacking a bishop.",),
                                   bindings=(("rook", rook), ("fork", target)), lines=((move,),))
+
+
+@rule(moves=moves_by(chess.KING))
+def king_allows_knight_fork(context, moves):
+    board = context.board
+    us = board.turn
+    if not (board.pieces_mask(chess.KNIGHT, not us) and board.pieces_mask(chess.ROOK, us)):
+        return
+    for move in moves:
+        child = context.child(move)
+        for rook, square in fork_entries(child, us):
+            for fork in child.generate_legal_moves(from_mask=child.knights, to_mask=chess.BB_SQUARES[square]):
+                after = play(child, fork)
+                if after.is_check() and not any(after.generate_legal_captures(to_mask=chess.BB_SQUARES[square])):
+                    yield Explanation(move, "king_allows_unanswered_knight_fork_of_rook",
+                                      ("A knight can check and attack a rook without being taken immediately.",),
+                                      lines=((move, fork),), bindings=(("rook", rook),))
