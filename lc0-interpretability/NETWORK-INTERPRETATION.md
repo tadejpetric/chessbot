@@ -804,3 +804,19 @@ python policy_probe.py master-00032:8 a4 e3 c3b1 --patch 1 c3
 python policy_probe.py master-00032:49 h6 Bc2 g5f4 --patch 1 g5
 python policy_probe.py master-00032:80 Be3 Be1 b5c6 --patch 1 b5
 ```
+
+### Weighell–Carlsen, 4–40. Which knight should move?
+
+At 4 T1 prefers Nf3 to Qxd4 by 1.45 logits. Removing Nb8 changes that to −1.79. Swapping the b8 state after block 1 gives −2.16 in the original and +1.63 in the edit. Against ...Nc6 after Qxd4, T1 retreats the queen to d1 or d3. After [Nf3 Nc6](rules/opening/center_tension.py) it picks Nxd4 (91%). At 10 the same developing move now [protects the pawn](rules/opening/alapin.py). After Nc3 T1 chooses ...Qxd4 (88%). A queen trade would then leave Black a pawn up. After Nf3 Qxd4 it plays Nxd4 (84%). Returning Nc6 to b8 reverses Nf3 versus Nc3 from +3.58 to −2.12 (block 1 c6 swaps −0.93 and +1.16).
+
+At 14 Bd2 unpins the knight attacking Qd5 and prepares Bxc3. Moving the queen to d8 changes Bd2 versus Nxe5 from +1.93 to −4.22. At 22 d5 attacks Nc6 and uncovers Bc3 against Nf6. Returning Nc6 to b8 changes d5 versus Qb3 from +3.32 to −1.38. At 25 ...Na5 forks queen and bishop. The other bishop can take, when T1 answers Bxa5 with ...Qxa5 (91%). Moving Bc4 to e2 reverses ...Na5 versus ...Bg4 from +0.64 to −0.66 (block 1 c4 swaps −1.61 and +1.66). At 26 the leading continuation is [f3 exf3 gxf3 Bxf3 Rdg1](rules/defense/line_defense.py), opening the g-file for the attacked rook. Moving g2 to g3 changes f3 versus Rde1 from +0.13 to −2.74.
+
+At 36 moving h4 back to h2 removes the pawn recapture after Rg5 Qxg5. The Rg5 lead over d6 changes from +2.55 to −4.28. At 37 [both knights can check on d3](rules/defense/diagonal_screen.py). The Nfd3+ lead over Ned3+ is +0.87. Moving Bc3 to d4 keeps the diagonal intact (+1.15). Moving the d5 pawn to d4 blocks it (−1.41). Swapping the d4 state after block 2 gives −1.47 and +0.88. The two d4 variants and the c6 edit at 10 also have separate history-free T1 labels in the fit.
+
+After Ned3+ Kb1 Qf4, T1 chooses Rxg7+ (65%). Bc3 rules out ...Kxg7. After Nfd3+ Kb1 Qf4 the knight still screens g7, and T1 answers Rxg7+ with ...Kxg7 (99%). Kb1 is a conditional probe, since T1 first prefers Bxd3 after Nfd3+. At 39 ...f6 forks the attacking rook and bishop while screening g7 again. At 40 moving the played f5 pawn to f6 reverses Rxg7+ versus d6+ from +0.27 to −2.80. These interventions support the diagonal interpretation. They do not establish that T1 explicitly calculates the whole line.
+
+```sh
+python policy_probe.py master-00033:10 Nf3 Nc3 c6b8 --patch 1 c6
+python policy_probe.py master-00033:25 Na5 Bg4 c4e2 --patch 1 c4
+python policy_probe.py master-00033:37 Nfd3+ Ned3+ d5d4 --patch 2 d4
+```

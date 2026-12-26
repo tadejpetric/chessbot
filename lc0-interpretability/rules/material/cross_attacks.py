@@ -117,3 +117,23 @@ def change_rook_file(context, moves):
                     yield Explanation(move, "rook_joins_queen_behind_pawn_exchange",
                                       ("The rook backs its queen on the file where a pawn exchange is possible.",),
                                       bindings=(("queen", queen), ("pawn", pawn)))
+
+
+@rule(moves=moves_by(chess.KNIGHT, capture=False))
+def queen_backs_knight_fork(context, moves):
+    board = context.board
+    them = not board.turn
+    for move in moves:
+        end = move.to_square
+        targets = chess.BB_KNIGHT_ATTACKS[end] & board.occupied_co[them]
+        if not (targets & board.bishops and targets & board.queens):
+            continue
+        child = context.child(move)
+        for take in child.generate_legal_captures(from_mask=child.bishops, to_mask=chess.BB_SQUARES[end]):
+            after = play(child, take)
+            for back in after.generate_legal_captures(from_mask=after.queens, to_mask=chess.BB_SQUARES[end]):
+                if not exchange_on(play(after, back), end)[0]:
+                    yield Explanation(move, "knight_forks_queen_and_bishop_with_queen_recapture",
+                                      ("The knight attacks queen and bishop. The other bishop can take the knight,"
+                                       " but our queen can recapture safely.",),
+                                      lines=((move, take, back),))

@@ -6,7 +6,7 @@
     "encoder_sha256": "27f659b6130f11f8e4863b7f43e3cbf0591c4fdb30b07d349730cf5ca0d2e089",
     "history_fill": "fen_only"
   },
-  "rules": "7e52ed3ca55b26aa826ac4354aae8f3798fc37b1b556a3bc1c2f4b20e9879414",
+  "rules": "7ba1ef9222c88e4cdc768e14a626931dafc6ff1d3ccb815e0991fcac07afdff2",
   "epochs": 20,
   "prioritize_moves": false,
   "training": {

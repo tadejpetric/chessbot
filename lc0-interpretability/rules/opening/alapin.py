@@ -4,7 +4,7 @@ import chess
 
 from ..core import Explanation
 from ..geometry import exchange_on, play
-from ..queries import CENTER, moves_by
+from ..queries import CENTER, bishop_pins_knight_to_king, moves_by
 from ..registry import rule
 
 
@@ -261,3 +261,91 @@ def develop_guarding_advanced_bishop(context, moves):
                 yield Explanation(move, "knight_guards_advanced_bishop_and_clears_short_castling",
                                   ("The knight develops in support of a bishop and leaves short castling available.",),
                                   bindings=(("bishop", chess.lsb(guards)),))
+
+
+def queen_exchange_loses_pawn(child, take):
+    """Can the queen take the pawn and let a knight finish the exchange?"""
+    if not child.is_legal(take):
+        return
+    after = play(child, take)
+    target = chess.BB_SQUARES[take.to_square]
+    if exchange_on(after, take.to_square)[0]:
+        return
+    for back in after.generate_legal_captures(from_mask=after.queens, to_mask=target):
+        traded = play(after, back)
+        for finish in traded.generate_legal_captures(from_mask=traded.knights, to_mask=target):
+            if not exchange_on(play(traded, finish), take.to_square)[0]:
+                yield take, back, finish
+
+
+@rule(moves=moves_by(chess.KNIGHT, from_mask=chess.BB_BACKRANKS, capture=False))
+def defend_before_chasing_queen(context, moves):
+    board = context.board
+    us = board.turn
+    for pawn in chess.scan_forward(CENTER & board.pieces_mask(chess.PAWN, us)):
+        attackers = board.attackers_mask(not us, pawn)
+        if not attackers & board.knights:
+            continue
+        for queen in chess.scan_forward(attackers & board.queens):
+            take = chess.Move(queen, pawn)
+            for move in moves:
+                if not chess.BB_KNIGHT_ATTACKS[move.to_square] & chess.BB_SQUARES[pawn]:
+                    continue
+                child = context.child(move)
+                back = chess.Move(move.to_square, pawn)
+                if (not child.is_legal(take) or not play(child, take).is_legal(back)
+                        or exchange_on(child, pawn)[0]):
+                    continue
+                for chase in moves:
+                    if (chase.from_square == move.from_square
+                            or not chess.BB_KNIGHT_ATTACKS[chase.to_square] & chess.BB_SQUARES[queen]):
+                        continue
+                    for line in queen_exchange_loses_pawn(context.child(chase), take):
+                        yield Explanation(move, "knight_guards_center_before_queen_chase",
+                                          ("The other knight can chase the queen, but she can take the center"
+                                           " pawn and trade queens under knight cover. Defend the pawn first.",),
+                                          lines=((move, take, back), (chase, *line)))
+
+
+@rule(moves=moves_by(chess.BISHOP, capture=False))
+def bishop_unpins_knight_against_queen(context, moves):
+    board = context.board
+    us = board.turn
+    for knight in board.pieces(chess.KNIGHT, us):
+        queens = chess.BB_KNIGHT_ATTACKS[knight] & board.pieces_mask(chess.QUEEN, not us)
+        if not queens or not board.is_pinned(us, knight):
+            continue
+        for bishop in chess.scan_forward(board.attackers_mask(not us, knight) & board.bishops):
+            if not bishop_pins_knight_to_king(board, us, bishop, knight):
+                continue
+            take = chess.Move(bishop, knight)
+            for move in moves:
+                child = context.child(move)
+                if child.is_pinned(us, knight) or not child.is_legal(take):
+                    continue
+                back = chess.Move(move.to_square, knight)
+                if play(child, take).is_legal(back):
+                    yield Explanation(move, "bishop_unpins_knight_attacking_queen",
+                                      ("The bishop releases the knight's attack on the queen"
+                                       " and can recapture if the pinning bishop takes.",),
+                                      lines=((move, take, back),), bindings=(("queen", chess.lsb(queens)),))
+
+
+@rule(moves=moves_by(chess.PAWN, capture=False, from_mask=CENTER, to_mask=CENTER))
+def unmask_bishop_against_second_knight(context, moves):
+    board = context.board
+    us = board.turn
+    knights = board.pieces_mask(chess.KNIGHT, not us)
+    for move in moves:
+        attacked = chess.BB_PAWN_ATTACKS[us][move.to_square] & knights
+        if not attacked:
+            continue
+        child = context.child(move)
+        for bishop in chess.scan_forward(board.attackers_mask(us, move.from_square) & board.bishops):
+            opened = child.attacks_mask(bishop) & ~board.attacks_mask(bishop) & knights & ~attacked
+            if opened and not child.is_pinned(us, bishop):
+                yield Explanation(move, "center_push_attacks_knight_and_uncovers_bishop_on_another",
+                                  ("The pawn attacks a knight while clearing the bishop's diagonal"
+                                   " to the other knight.",),
+                                  bindings=(("bishop", bishop), ("direct", chess.lsb(attacked)),
+                                            ("discovered", chess.lsb(opened))))

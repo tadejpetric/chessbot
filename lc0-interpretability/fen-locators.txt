@@ -14,3 +14,8 @@ master-00021:39 d2f3
 master-00021:39 d2f3,f2g3
 master-00021:41 d2f3
 master-00021:41 d2f3,f2g3
+# The queen chase depends on the second attacker on the center pawn.
+master-00033:10 c6b8
+# Move the bishop along its diagonal or block the same diagonal with a pawn.
+master-00033:37 c3d4
+master-00033:37 d5d4

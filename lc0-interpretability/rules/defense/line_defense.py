@@ -3,7 +3,7 @@
 import chess
 
 from ..core import Explanation
-from ..geometry import play
+from ..geometry import exchange_on, play
 from ..queries import moves_by
 from ..registry import rule
 
@@ -73,3 +73,41 @@ def queen_check_with_rook_followup(context, moves):
                     yield Explanation(move, "queen_check_enables_rook_check_on_shelter",
                                       ("After a king flight the rook can take a shelter pawn with check.",),
                                       lines=((move, reply, take),))
+
+
+def rook_chase_after_exchange(child, rook, bishop, end):
+    """Trace the file vacated by our recapturing pawn in a local exchange."""
+    _, line = exchange_on(child, end)
+    if (len(line) < 3 or line[2].from_square != bishop
+            or any(child.piece_type_at(m.from_square) != chess.PAWN for m in line[:2])):
+        return
+    file = chess.BB_FILES[chess.square_file(line[1].from_square)]
+    queens = child.pieces_mask(chess.QUEEN, child.turn) & file
+    if not queens:
+        return
+    after = child
+    for take in line[:3]:
+        after = play(after, take)
+    for slide in after.generate_legal_moves(from_mask=chess.BB_SQUARES[rook], to_mask=file):
+        aimed = play(after, slide)
+        if aimed.attacks_mask(slide.to_square) & queens and not exchange_on(aimed, slide.to_square)[0]:
+            yield (*line[:3], slide)
+
+
+@rule(moves=moves_by(chess.PAWN, capture=False))
+def pawn_blocks_bishop_and_opens_rook_file(context, moves):
+    board = context.board
+    us = board.turn
+    if not board.pieces_mask(chess.QUEEN, not us):
+        return
+    for rook in board.pieces(chess.ROOK, us):
+        for bishop in chess.scan_forward(board.attackers_mask(not us, rook) & board.bishops):
+            for move in moves:
+                if not chess.between(rook, bishop) & chess.BB_SQUARES[move.to_square]:
+                    continue
+                for line in rook_chase_after_exchange(context.child(move), rook, bishop, move.to_square):
+                    yield Explanation(move, "pawn_interposition_opens_rook_file_against_queen",
+                                      ("The pawn blocks the bishop's attack on a rook. After the pawn"
+                                       " exchange and bishop capture, that rook can attack the queen"
+                                       " on the file cleared by the recapture.",),
+                                      lines=((move, *line),))

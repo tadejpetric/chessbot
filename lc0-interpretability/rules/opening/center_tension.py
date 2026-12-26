@@ -174,3 +174,34 @@ def bishop_recovers_flank_pawn(context, moves):
             yield Explanation(move, "bishop_recovers_advanced_c_file_pawn",
                               ("A bishop restores material by taking an exposed pawn on the c-file.",),
                               lines=((move,),))
+
+
+@rule(moves=moves_by(chess.KNIGHT, from_mask=chess.BB_BACKRANKS, capture=False))
+def develop_before_recovering_pawn(context, moves):
+    board = context.board
+    undeveloped = board.pieces_mask(chess.KNIGHT, not board.turn) & chess.BB_BACKRANKS
+    if not undeveloped:
+        return
+    for direct in context.query(moves_by(chess.QUEEN, target=chess.PAWN, to_mask=CENTER)):
+        target = direct.to_square
+        alternative = context.child(direct)
+        for chase in alternative.generate_legal_moves(from_mask=undeveloped, to_mask=chess.BB_KNIGHT_ATTACKS[target]):
+            post = chase.to_square
+            if alternative.is_capture(chase):
+                continue
+            attacked = play(alternative, chase)
+            if attacked.is_pinned(not board.turn, post) or exchange_on(attacked, post)[0]:
+                continue
+            for move in moves:
+                if not chess.BB_KNIGHT_ATTACKS[move.to_square] & chess.BB_SQUARES[target]:
+                    continue
+                child = context.child(move)
+                if not child.is_legal(chase) or exchange_on(child, move.to_square)[0]:
+                    continue
+                after = play(child, chase)
+                back = chess.Move(move.to_square, target)
+                if after.is_legal(back) and not exchange_on(play(after, back), target)[0]:
+                    yield Explanation(move, "develop_knight_before_center_recovery_to_avoid_queen_chase",
+                                      ("Taking with the queen allows knight development with tempo."
+                                       " Developing first lets our knight recover the pawn against the same reply.",),
+                                      lines=((move, chase, back), (direct, chase)))

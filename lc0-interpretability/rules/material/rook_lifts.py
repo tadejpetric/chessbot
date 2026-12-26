@@ -174,3 +174,24 @@ def queen_connects_rook_and_pawn_chain(context, moves):
                                   ("The queen attacks a pawn while defending the advanced rook and both pawns in the chain.",),
                                   bindings=(("rook", chess.lsb(targets & rooks)), ("base", base),
                                             ("target", chess.lsb(enemy))))
+
+
+@rule(moves=moves_by(chess.ROOK, capture=False))
+def pawn_supported_queen_attack(context, moves):
+    board = context.board
+    us = board.turn
+    queens = board.pieces_mask(chess.QUEEN, not us)
+    for move in moves:
+        end = move.to_square
+        if not board.attackers_mask(us, end) & board.pawns:
+            continue
+        child = context.child(move)
+        targets = child.attacks_mask(end) & queens & ~board.attacks_mask(move.from_square)
+        if not targets or exchange_on(child, end)[0]:
+            continue
+        for take in child.generate_legal_captures(from_mask=targets, to_mask=chess.BB_SQUARES[end]):
+            after = play(child, take)
+            for back in after.generate_legal_captures(from_mask=after.pawns, to_mask=chess.BB_SQUARES[end]):
+                yield Explanation(move, "rook_attacks_queen_with_pawn_recapture",
+                                  ("The rook attacks the queen from a square where a pawn can retake.",),
+                                  lines=((move, take, back),))
