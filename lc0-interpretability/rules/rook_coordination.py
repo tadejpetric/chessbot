@@ -39,6 +39,54 @@ def king_takes_over_defense(context):
                                   bindings=(("knight", knight),), lines=((move,),))
 
 
+def king_recovery_lines(board, pawn, knight):
+    """Trace the rook-first exchange even when taking with the knight scores equally."""
+    target = chess.BB_SQUARES[pawn]
+    for take in board.generate_legal_captures(from_mask=board.rooks, to_mask=target):
+        after = play(board, take)
+        for back in after.generate_legal_captures(from_mask=after.rooks, to_mask=target):
+            traded = play(after, back)
+            follow = chess.Move(knight, pawn)
+            finish = chess.Move(board.king(not board.turn), pawn)
+            if traded.is_legal(follow) and play(traded, follow).is_legal(finish):
+                yield take, back, follow, finish
+
+
+@rule(when=queenless_rooks)
+def king_approaches_rook_target(context):
+    board = context.board
+    us = board.turn
+    if not board.pieces_mask(chess.KNIGHT, not us):
+        return
+    for move in context.query(moves_by(chess.KING, capture=False)):
+        start, end = move.from_square, move.to_square
+        if board.is_castling(move) or distance_to_center(end) >= distance_to_center(start):
+            continue
+        child = context.child(move)
+        for pawn in board.pieces(chess.PAWN, us):
+            if chess.square_distance(end, pawn) != 2 or chess.square_distance(start, pawn) <= 2:
+                continue
+            if (not child.attackers_mask(not us, pawn) & child.rooks or exchange_on(child, pawn)[0]):
+                continue
+            jumps = chess.BB_KNIGHT_ATTACKS[pawn] & ~child.occupied
+            for jump in child.generate_legal_moves(from_mask=child.knights, to_mask=jumps):
+                attacked = play(child, jump)
+                if attacked.is_check() or not exchange_on(play(attacked, chess.Move.null()), pawn)[0]:
+                    continue
+                guard = chess.BB_KING_ATTACKS[pawn] & ~attacked.occupied
+                for step in attacked.generate_legal_moves(from_mask=chess.BB_SQUARES[end], to_mask=guard):
+                    defended = play(attacked, step)
+                    if exchange_on(defended, pawn)[0]:
+                        continue
+                    for line in king_recovery_lines(defended, pawn, jump.to_square):
+                        yield Explanation(move, "king_approaches_rook_target_before_knight_joins_attack",
+                                          ("The king can reach the pawn in two moves. When a knight"
+                                           " joins the attacking rook, the king's second step prevents"
+                                           " a pawn loss by covering the final recapture.",),
+                                          bindings=(("pawn", pawn),),
+                                          lines=((move, jump, step, *line),))
+
+
 @rule(when=queenless_rooks)
 def oppose_rook_pressure(context):
     board = context.board

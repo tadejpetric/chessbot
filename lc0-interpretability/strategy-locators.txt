@@ -360,3 +360,27 @@ master-00034:53
 master-00034:72
 master-00034:74
 master-00034:75
+# The d-file break, pressure on the central knight, and the checking queen recapture.
+master-00035:5
+master-00035:8
+master-00035:9
+master-00035:10
+master-00035:11
+master-00035:12
+master-00035:13
+master-00035:14
+master-00035:15
+master-00035:16
+master-00035:18
+# Long diagonal exchanges, the knight between the queens, and the c-file clearance.
+master-00035:25
+master-00035:26
+master-00035:27
+master-00035:28
+master-00035:29
+master-00035:30
+master-00035:31
+master-00035:32
+master-00035:33
+master-00035:34
+master-00035:38

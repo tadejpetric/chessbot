@@ -838,3 +838,28 @@ python policy_probe.py master-00034:17 Bb6 Bxb4 c4c2 --patch 1 c2
 python policy_probe.py master-00034:26 a4 Nc3 a1b1 --patch 1 a1
 python policy_probe.py master-00034:52 Ng5 Rab1 f7d7 --patch 1 f7
 ```
+
+### Carlsen–Stojanovski, 5–38. The two long diagonals
+
+At 5 T1 follows [...d5 cxd5 Nxd5 Bg2](rules/opening/contested_d_file.py). Returning Nf6 to g8 changes ...d5 versus ...Nc6 from +1.40 to −4.30 logits. The block 1 f6 swaps give −3.05 and +0.46. At 9 both b2 and d2 can recapture after ...Nxc3. Moving b2 to b3 reverses ...Nc7 versus ...Nxc3 from +1.40 to −4.77. Swapping the b2 state gives −4.77 and +1.00. At 12 T1 prefers d3 to d4 by +3.96. After d4 cxd4 Nxd4 it chooses ...Nxd4 (90%). Returning the knight on c6 to b8 reverses d3 versus d4 to −4.00.
+
+At 14 the queen moves to e4. T1 meets ...e5 with Nxe5 (70%). The line ...Nxe5 Qxe5+ explains a cost of exchanging. T1 actually prefers ...Be7 after Nxe5. At 15 it [chases the queen](rules/material/queen_and_knight_exchanges.py) with ...f5 before White can play Ne5. After the played ...g6, Ne5 Nxe5 Qxe5 attacks h8 and c5. Moving Qe4 to a4 reverses Ne5 versus castling from +2.61 to −1.91 (e4 swaps −1.14 and +2.47).
+
+At 18 T1 prefers Nxd7 to Nxc6 by +3.94. After Nxc6 Bxc6 Qxc6+ it chooses ...bxc6 (99%). Moving b7 to b6 makes Qxc6+ safe and flips the root margin to −3.08. The b7 swaps give −2.50 and +3.31. At 25 ...Ne6 covers c5 against Be3. T1 follows Bxc5 with ...Nxc5 (88%). Moving Be3 back to c1 changes ...Ne6 versus ...Rfd8 from +2.22 to −0.25. Moving b2 to b3 instead removes the [recapture on c3](rules/material/long_diagonal_exchanges.py) and reverses ...Ne6 versus ...Bxc3 from +4.50 to −6.10 (b2 swaps −4.28 and +4.73).
+
+At 27 ...Rfd8 backs Qd7 while keeping ...Rxc6 available. After ...Rcd8 T1 chooses Bxc6 and then ...bxc6 (87%). At 29 ...b6 protects c5 and lets Qd7 guard a7 when Nc6 moves. After ...Ned4 Bxd4 Nxd4 without ...b6, T1 picks Qxa7 (51%). With ...b6 and Rfd1 inserted, T1 chooses Qxd7 (65%) and answers Qxa7 with ...Qxa7 (78%). At 33 returning Rd8 to f8 changes ...Nxd4 versus ...cxd4 from +0.95 to −4.03 (d8 swaps −2.09 and +0.41). T1 then prefers ...Bxd4. The [knight recapture](rules/material/knight_screen.py) would leave Qd7 exposed. At 34 chasing the knight before exchanging queens allows ...Ne2+ (59%). Nxe2 then loses the queen to ...Qxa4 (92%).
+
+At 38 moving the c8 rook to a8 reverses d4 versus Bxc6 from +1.44 to −4.25 (c8 swaps −1.55 and +1.84). T1 answers d4 with ...cxd4 (35%) and then plays Nb5 (66%). The pawn and knight have both cleared the c-file. After ...d3, T1 chooses Rxc6 (54%) and answers ...Rxc6 with Bxc6 (92%). From c6 the bishop attacks the other rook on d7.
+
+Moving Rd7 back to d8 removes that tempo. Kf1 versus d4 goes from −0.26 to +1.24. In a fresh FEN evaluation T1 chooses [Kf1 Nb4 Ke2](rules/rook_coordination.py), giving the last move 73%. After ...Nb4, waiting allows ...Rxd3 Rxd3 Nxd3. Ke2 lets the king take the last knight. The same defense works after ...Ne5. These are conditional continuations. The edits and swaps test dependence on particular squares and cannot establish how far the network looks ahead.
+
+```sh
+python policy_probe.py master-00035:18 Nxd7 Nxc6 b7b6 --patch 1 b7
+python policy_probe.py master-00035:25 Ne6 Bxc3 b2b3 --patch 1 b2
+python policy_probe.py master-00035:33 Nxd4 cxd4 d8f8 --patch 1 d8
+python policy_probe.py master-00035:38 d4 Bxc6 c8a8 --patch 1 c8
+```
+
+### Transfer to adjacent positions in games 34 and 35
+
+The [variation probe](variation_probe.py) replaced the played move at each labeled root with T1's highest-ranked alternative and compared the two models' replies. It found 111 distinct inputs outside the label database with at least two legal replies. The readout and rules from `e72d080` agreed with T1 exactly 36 times and within three percentage points 39 times. After fitting games 34 and 35 together, these counts rose to 45 and 49. There were 21 new exact matches and 12 lost ones. These nearby branches share opening moves with the two games. Agreement here measures local transfer and gives no estimate of playing strength.

@@ -34,3 +34,24 @@ master-00034:33 g6e7
 master-00034:52 h6h5
 master-00034:53 e2c2
 master-00034:75 g3g4
+# Change which side can recover a central pawn or exchange on the long diagonal.
+master-00035:5 f6g8
+master-00035:9 b2b3
+master-00035:11 f3g1
+master-00035:12 c6b8
+master-00035:13 a4d1
+master-00035:15 f3g1
+master-00035:16 g6g7
+master-00035:18 b7b6
+# Remove the bishop's threat, the knight's defense, or the recapture on the file.
+master-00035:25 e3c1
+master-00035:25 b2b3
+master-00035:26 e6c7
+master-00035:28 c8a8
+# Break the queen alignment, take away the rook recapture, or interrupt queen cover.
+master-00035:33 d8f8
+master-00035:33 a4e4
+master-00035:34 b6b7
+master-00035:38 c8a8
+# Keep the rook on the d-file, one diagonal away from the bishop's recapture.
+master-00035:38 d7d8
