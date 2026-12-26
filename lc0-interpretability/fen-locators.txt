@@ -1,0 +1,11 @@
+# Strategy examples also used for predictions from FEN without played moves.
+master-00004:11
+master-00004:12
+master-00004:14
+master-00004:28
+master-00004:29
+master-00004:36
+master-00004:37
+master-00004:48
+master-00005:6
+master-00005:36

@@ -130,3 +130,26 @@ def knight_instead_of_exposing_queen(context, moves):
                                       ("Taking with the queen lets the opposing queen check"
                                        " and uncover a rook attack on the capturing queen.",),
                                       bindings=(("rook", chess.lsb(newly)),), lines=((move,), (alt, check)))
+
+
+@rule(moves=moves_by(chess.KNIGHT, capture=False, to_mask=CENTER))
+def knight_blocks_rook_and_targets_queen_screen(context, moves):
+    board = context.board
+    us = board.turn
+    for move in moves:
+        end = move.to_square
+        file = chess.BB_FILES[chess.square_file(end)]
+        if (not board.attackers_mask(not us, end) & board.rooks & file
+                or not board.attackers_mask(us, end) & board.pawns
+                or exchange_on(context.child(move), end)[0]):
+            continue
+        targets = chess.BB_KNIGHT_ATTACKS[end] & board.pieces_mask(chess.PAWN, not us)
+        for pawn in chess.scan_forward(targets):
+            if not board.attackers_mask(not us, pawn) & board.queens:
+                continue
+            for guard in chess.scan_forward(board.attacks_mask(pawn) & board.pieces_mask(chess.KNIGHT, not us)):
+                if context.child(move).attackers_mask(us, guard) & board.queens:
+                    yield Explanation(move, "knight_blocks_rook_targeting_guard_of_queen_attacked_knight",
+                                      ("Under pawn cover the knight steps onto the opposing rook's file."
+                                       " It attacks the pawn shielding a knight from a queen capture.",),
+                                      bindings=(("pawn", pawn), ("knight", guard)), lines=((move,),))

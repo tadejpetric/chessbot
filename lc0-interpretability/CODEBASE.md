@@ -764,14 +764,15 @@ The ranking pass favors the exact T1 choice and accepts alternatives within thre
 
 For the bundled fit, the final ranking pass uses [selected strategy positions](strategy-locators.txt) plus the current game's training samples. Pass `--rank-file` for the former and `--rank-game` for the latter. The union of these selectors also includes history controls for the selected positions. Each requested locator or game must occur in the training split. Without either selector the ranking pass still uses the entire training set. In both modes all training examples contribute to cross-entropy and to the feature reuse counts. This lets older move rankings change as shared rules improve. The model records the number and hash of selected locations and the game selectors under `training.ranking`.
 
-The bundled queue fit adds `--repetition-controls` to check how history affects move choice. For a training position with a recent cycle, it clears the move stack, keeps the board and clocks, and reevaluates both the rules and T1. It skips duplicate inputs and any input already sampled in any split. These extra labels affect only the policy. Their count and fingerprint are recorded separately under `training.repetition_controls`. The flag needs the original checkpoint at fit time. Pass `--weights` if it is outside the default location.
+The bundled fit uses `--repetition-controls` for short cycles and `--fen-controls` for [positions also studied from FEN](fen-locators.txt). The fit clears the move stack, keeps the board and clocks, and reevaluates both the rules and T1. It skips duplicate inputs and any input already sampled in any split. These extra labels affect only the policy. Their count and fingerprint are recorded separately under `training.history_controls` (or `training.repetition_controls` for cycles alone). Both options need the original checkpoint at fit time. Pass `--weights` if it is outside the default location.
 
 ```sh
 python corpus.py --db /tmp/lc0-queue.sqlite collect --cases
 python corpus.py --db /tmp/lc0-queue.sqlite collect --for-fit --pgn ../datasets/lc0-positions/master-games.pgn \
   --locator-file queue-locators.txt
 python corpus.py --db /tmp/lc0-queue.sqlite fit results/queue-readout.json --epochs 80 \
-  --prioritize-moves --repetition-controls --rank-file strategy-locators.txt --rank-game master-00028
+  --prioritize-moves --repetition-controls --fen-controls fen-locators.txt \
+  --rank-file strategy-locators.txt --rank-game master-00028
 ```
 
 For another sample, `--stride 16` takes plies 0, 16, 32 and so on. The default stride of 1 collects every position preceding a played move. Omit the game limit to read the whole PGN. Re-running collection can extend the sample at a denser stride.

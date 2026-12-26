@@ -549,6 +549,38 @@ class CorpusTests(unittest.TestCase):
                 self.assertEqual(repetition_controls(db, queue, weights)[0], [])
                 self.assertEqual(forward.call_count, 3)
 
+    def test_explicit_fen_control_for_a_nonrepeated_position(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            weights = root / "identity"
+            weights.write_bytes(b"synthetic teacher")
+            pgn = root / "early.pgn"
+            pgn.write_text('[DatasetId "a"]\n\n1. e4 e5 2. Nf3 *\n')
+            with closing(open_store(root / "test.db", weights)) as db, patch("network.Network") as net:
+                forward = net.return_value.forward
+                forward.return_value.legal_logits.side_effect = lambda board: {m: 0. for m in board.legal_moves}
+                forward.return_value.wdl.tolist.return_value = [.2, .5, .3]
+                forward.return_value.moves_left = 10.
+                with redirect_stdout(io.StringIO()):
+                    collect(db, pgn, weights, stride=1, fixtures=False, limit=None,
+                            locators={"a": {1, 2}}, for_fit=True)
+                prepare(db, "v1")
+                queue = list(examples(db, "train", "v1"))
+                self.assertEqual(repetition_controls(db, queue, weights)[0], [])
+                location = queue[1][-1]
+                controls, info = repetition_controls(db, queue, weights, cycles=False, extra={location})
+                self.assertEqual(info["positions"], 1)
+                self.assertEqual(controls[0][-1], location)
+                self.assertEqual(forward.call_count, 3)
+                original = forward.call_args_list[1].args[0]
+                cleared = forward.call_args_list[2].args[0]
+                self.assertTrue((original[:, :13] == cleared[:, :13]).all())
+                # The en passant square alone reconstructs the last double
+                # push. The preceding position before e4 still differs.
+                self.assertTrue((original[:, 13:26] == cleared[:, 13:26]).all())
+                self.assertEqual(original[chess.E2, 26], 1)
+                self.assertEqual(cleared[chess.E4, 26], 1)
+
     def test_resume_and_shared_input_split(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

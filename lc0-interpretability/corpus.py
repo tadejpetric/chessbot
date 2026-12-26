@@ -249,8 +249,8 @@ def training_snapshot(db, version):
     return {"positions": count, "sha256": fingerprint.hexdigest()}
 
 
-def repetition_controls(db, queue, weights):
-    """Pair short cycles with the same position evaluated without played history.
+def repetition_controls(db, queue, weights, *, cycles=True, extra=()):
+    """Pair short cycles or selected examples with a fresh evaluation without history.
 
     Recompute both sides of each comparison. Removing history can change
     the teacher's choice as well as which chess features are present.
@@ -262,7 +262,7 @@ def repetition_controls(db, queue, weights):
     seen = set()
     fingerprint = hashlib.sha256()
     for _, features, _, _, location in queue:
-        if "resumes_recent_cycle" not in features.position:
+        if location not in extra and not (cycles and "resumes_recent_cycle" in features.position):
             continue
         game, _, ply = location
         start, moves = db.execute("SELECT start,moves FROM games WHERE id=?", (game,)).fetchone()
@@ -370,7 +370,9 @@ def main():
                      help="include all training positions from this game in move ranking (repeatable)")
     fit.add_argument("--repetition-controls", action="store_true",
                      help="also fit the move policy of repeated training boards with history cleared")
-    fit.add_argument("--weights", type=Path, help="checkpoint for --repetition-controls")
+    fit.add_argument("--fen-controls", type=locator_file, metavar="PATH",
+                     help="also fit a fresh T1 policy with history cleared on these training positions")
+    fit.add_argument("--weights", type=Path, help="checkpoint for history controls")
     score = sub.add_parser("evaluate")
     score.add_argument("model", type=Path)
     score.add_argument("--split", choices=("train","validation","test"), default="validation")
@@ -381,9 +383,9 @@ def main():
     weights = None
     if args.command == "fit" and (args.rank_file or args.rank_game) and not args.prioritize_moves:
         parser.error("--rank-file and --rank-game require --prioritize-moves")
-    if args.command == "fit" and args.repetition_controls:
+    if args.command == "fit" and (args.repetition_controls or args.fen_controls):
         if not args.prioritize_moves:
-            parser.error("--repetition-controls requires --prioritize-moves")
+            parser.error("history controls require --prioritize-moves")
         from network import WEIGHTS
         weights = args.weights or WEIGHTS
     if args.command == "collect":
@@ -428,8 +430,18 @@ def main():
                 training = queue if queue is not None else examples(db, "train", version)
                 for target, features, _, _, _ in training:
                     model.update(target, features, 0.3 / math.sqrt(1 + epoch), policy=queue is None)
-            if args.repetition_controls:
-                controls, snapshot["repetition_controls"] = repetition_controls(db, queue, weights)
+            if args.repetition_controls or args.fen_controls:
+                try:
+                    extra, _ = ranking_locations(queue, args.fen_controls or (), ())
+                except ValueError as error:
+                    parser.error(str(error))
+                controls, info = repetition_controls(db, queue, weights, cycles=args.repetition_controls, extra=extra)
+                if args.fen_controls:
+                    info["include_cycles"] = args.repetition_controls
+                    info["locators"] = sorted(f"{name}:{ply}" for _, name, ply in extra)
+                    snapshot["history_controls"] = info
+                else:
+                    snapshot["repetition_controls"] = info
                 queue.extend(controls)
             if queue is not None:
                 fit_queue_policy(model, queue, args.epochs, rank_locations=rank_locations)

@@ -722,3 +722,23 @@ python policy_probe.py master-00028:14 a4 Qxc4 a6a7 --patch 1 a6
 python policy_probe.py master-00028:25 Nxf4 Rc8 d2b1 --patch 1 d2
 python policy_probe.py master-00028:36 Nxc5 Qxc5 g2g1 --patch 1 g2
 ```
+
+### Nilssen–Carlsen, 43–94. King placement and rook support
+
+Kf3 protects both doubled pawns, including f4 under attack by Nd5. At 44 removing f4 reverses T1's preference over Nd3 (+0.60 to −0.11 logits). At 46 and 48 it reverses the comparison with Rc6 and Ra6 respectively. At 48 the lead goes from +0.12 to −0.94. Swapping f4's state after block 1 gives −0.96 in the original and +0.15 in the edit. After e4 at 54 the chased knight can use ...Ne7 and ...Nc6 to defend both a5 and b4 against Rb5. T1 follows ...Ne7 Ke3 Nc6. The [rook ending rules](rules/rook_coordination.py) check the next post without assuming the opponent must allow it.
+
+At 62 Ra7 pins f7 under a double attack. After ...Nh5 T1 gives Rxf7+ 30% and after ...Ne8 it gives Rxf7+ 54%. The preferred ...Kg8 lets Black play ...Nh5 after Rxf7. At 78 Ra4 permits ...Rxe4. Removing e4 reverses f3 versus Ra4 (+1.96 to −4.45, block 1 swaps −4.48 and +2.01). After f3 the king can approach the attacked knight while the pawn protects e4.
+
+The a-pawn eventually has a clear path to promotion. From a6 it supports Rb7, which in turn guards a7 even against ...Rxa7. Shifting Rb7 to c7 preserves the rook's attack on a7 but loses the pawn's support from a6. It also uncovers the knight on b4. The table gives T1 logit differences and two-way swaps of b7 after block 1. This intervention does not isolate the different jobs of Rb7.
+
+| Ply | Pair | Original | Rb7 to c7 | Into original | Into edit |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 88 | a5, Kd4 | +1.60 | −0.27 | −0.22 | +1.07 |
+| 92 | a6, Kc4 | +1.81 | −3.49 | −1.32 | +1.96 |
+| 94 | a7, Ke5 | +0.94 | −1.85 | −0.60 | +0.45 |
+
+```sh
+python policy_probe.py master-00028:48 Kf3 Ra6 f4 --patch 1 f4
+python policy_probe.py master-00028:78 f3 Ra4 e4 --patch 1 e4
+python policy_probe.py master-00028:92 a6 Kc4 b7c7 --patch 1 b7
+```
